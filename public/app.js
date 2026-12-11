@@ -38,6 +38,7 @@ function renderGames() {
 
 function home() {
   talker?.clear();
+  talker?.close();
   game = null;
   setAccent(null);
   if (cfg.games.length === 1) return ask(cfg.games[0]);
@@ -53,6 +54,7 @@ function ask(g) {
   $("back").hidden = cfg.games.length < 2;
   $("error").hidden = true;
   talker?.clear();
+  talker?.open();
   render("", "");
   show("ask");
 }
@@ -104,6 +106,7 @@ async function send() {
   }
   show("sent");
   talker.clear();
+  talker.close();
   setTimeout(home, SENT_MS);
 }
 

@@ -1,7 +1,16 @@
 // Push-to-talk wrapper around the Web Speech API (Firefox 160+, Google Chrome).
-// hold() starts listening, release() stops; onText(committed, live) fires on every change.
+// hold() starts capturing, release() stops; onText(committed, live) fires on every change.
+//
+// Two modes:
+// - per-hold (cloud, Chrome without a local model): one recognition session per key press,
+//   so audio only leaves the laptop while the key is down.
+// - warm (on-device): one session stays open while the question is on screen and SPACE only
+//   gates which results are kept. Firefox loads the model at every start() and drops the
+//   audio captured before that finishes, so a fresh session per key press loses the first
+//   seconds of speech (dom/media/docs/SpeechRecognition.md in the Firefox tree).
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const TAIL_MS = 900; // words still being finalised after the key goes up
 
 export const supported = Boolean(SR);
 
@@ -21,18 +30,25 @@ export async function installLocal(lang) {
   return SR.install({ langs: [lang], processLocally: true });
 }
 
+// Firefox can flush a stray "I" at the end of a stream; drop a lone trailing "I".
+const dropStrayI = (s) => s.replace(/(^|\s)I\.?$/, "").trim();
+const join = (...parts) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
+
 export function createTalker({ lang, local, hints = [], onText, onState, debug = null, opts = {} }) {
+  const warm = local && opts.warm !== false;
   let rec = null;
+  let open = false; // warm: session wanted while the question is on screen
   let holding = false;
-  let committed = ""; // text from finished sessions
-  let sessionFinal = "";
-  let sessionInterim = "";
-  let atRelease = null;
+  let capturing = false; // results are being kept (holding, plus the tail after release)
+  let tailTimer = 0;
+  let committed = "";
+  let from = 0; // first result index of the current capture
+  let results = []; // latest event.results of the session, as [text, isFinal]
   let waiters = [];
   const settle = () => waiters.splice(0).forEach((f) => f());
 
-  const join = (...parts) => parts.map((p) => p.trim()).filter(Boolean).join(" ");
-  const emit = () => onText(committed, join(sessionFinal, sessionInterim));
+  const captured = () => join(...results.slice(from).map(([t]) => t));
+  const emit = () => onText(committed, capturing ? captured() : "");
 
   function make() {
     const r = new SR();
@@ -40,42 +56,37 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
     r.continuous = opts.continuous ?? true;
     r.interimResults = opts.interim ?? true;
     if (local && opts.local !== false) r.processLocally = true;
-    if (debug) {
-      for (const ev of ["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "nomatch", "end"])
-        r.addEventListener(ev, () => debug(ev));
-      r.addEventListener("error", (e) => debug("error " + e.error + (e.message ? " " + e.message : "")));
-      r.addEventListener("result", (e) => debug(`result #${e.resultIndex}/${e.results.length} "${e.results[e.results.length - 1][0].transcript}"`));
-    }
     if (opts.phrases !== false && hints.length && typeof SpeechRecognitionPhrase === "function") {
       try {
         r.phrases = hints.map((h) => new SpeechRecognitionPhrase(h, 3.0));
       } catch {}
     }
-    r.onaudiostart = () => onState("listening");
+    if (debug) {
+      for (const ev of ["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "nomatch", "end"])
+        r.addEventListener(ev, () => debug(ev));
+      r.addEventListener("error", (e) => debug("error " + e.error + (e.message ? " " + e.message : "")));
+      r.addEventListener("result", (e) =>
+        debug(`result ${e.resultIndex}/${e.results.length} ${e.results[e.resultIndex]?.isFinal ? "final" : "interim"} "${e.results[e.resultIndex]?.[0].transcript}"`),
+      );
+    }
+    r.onstart = () => onState(warm && !holding ? "ready" : "listening");
     r.onresult = (e) => {
-      let fin = "";
-      let int = "";
-      for (let i = 0; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) fin += " " + t;
-        else int += " " + t;
-      }
-      sessionFinal = fin;
-      sessionInterim = int;
-      emit();
+      results = Array.from(e.results, (x) => [x[0].transcript, x.isFinal]);
+      if (capturing) emit();
     };
     r.onerror = (e) => {
       if (e.error !== "no-speech" && e.error !== "aborted") onState("error", e.error);
     };
     r.onend = () => {
-      let said = join(sessionFinal, sessionInterim);
-      // Firefox can flush a stray "I" after stop(); drop a lone word that appeared only after release.
-      if (atRelease !== null && said.startsWith(atRelease) && /^\s*I\.?$/.test(said.slice(atRelease.length))) said = atRelease;
-      committed = join(committed, said);
-      sessionFinal = sessionInterim = "";
       rec = null;
+      if (capturing) {
+        committed = join(committed, holding ? captured() : dropStrayI(captured()));
+        capturing = holding;
+      }
+      results = [];
+      from = 0;
       emit();
-      if (holding) start(); // Chrome ends sessions on its own; keep going while the key is down
+      if (holding || (warm && open)) start();
       else {
         onState("idle");
         settle();
@@ -85,46 +96,85 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   }
 
   function start() {
-    atRelease = null;
+    results = [];
+    from = 0;
     rec = make();
     try {
       rec.start();
-      onState("starting");
+      onState(warm && !holding ? "warming" : "starting");
     } catch (err) {
+      rec = null;
       onState("error", String(err));
     }
   }
 
+  function endCapture() {
+    if (!capturing || holding) return;
+    committed = join(committed, dropStrayI(captured()));
+    capturing = false;
+    from = results.length;
+    emit();
+    settle();
+  }
+
   return {
+    /** warm mode: open the session while a question is on screen */
+    open() {
+      open = true;
+      if (warm && !rec) start();
+    },
+    close() {
+      open = false;
+      if (warm && !holding) rec?.abort();
+    },
     hold() {
       if (holding) return;
       holding = true;
+      clearTimeout(tailTimer);
+      if (!capturing) {
+        capturing = true;
+        // keep a phrase still in progress: under hall noise it often runs into the visitor's words
+        from = results.findIndex(([, fin]) => !fin);
+        if (from < 0) from = results.length;
+      }
+      onState("listening");
       if (!rec) start();
     },
     release() {
       if (!holding) return;
       holding = false;
-      atRelease = join(sessionFinal, sessionInterim);
-      rec?.stop();
+      if (warm) {
+        onState("ready");
+        tailTimer = setTimeout(endCapture, TAIL_MS);
+      } else {
+        onState("finishing");
+        rec?.stop(); // onend commits the last words
+      }
     },
     clear() {
       holding = false;
-      rec?.abort();
-      rec = null;
-      committed = sessionFinal = sessionInterim = "";
+      capturing = false;
+      clearTimeout(tailTimer);
+      committed = "";
+      from = results.length;
+      if (!warm) {
+        rec?.abort();
+        rec = null;
+      }
       emit();
       settle();
     },
     /** resolves once the last words are in (or after maxMs) */
     settled(maxMs = 1500) {
-      if (!rec) return Promise.resolve();
+      if (!capturing && (warm || !rec)) return Promise.resolve();
       return new Promise((r) => {
         waiters.push(r);
         setTimeout(r, maxMs);
       });
     },
+    text: () => join(committed, capturing ? captured() : ""),
     holding: () => holding,
-    text: () => join(committed, sessionFinal, sessionInterim),
-    busy: () => holding || rec !== null,
+    busy: () => holding || capturing,
+    warm,
   };
 }

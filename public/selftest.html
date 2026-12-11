@@ -27,7 +27,7 @@
   </dl>
   <button id="setup-btn" type="button" hidden>Download the speech model</button>
   <div class="bar"><span id="said"></span> <span id="live"></span></div>
-  <p class="hint">Flags to isolate a problem: <a href="?phrases=0">?phrases=0</a> <a href="?interim=0">?interim=0</a> <a href="?continuous=0">?continuous=0</a> <a href="?local=0">?local=0</a> (combine with &amp;).</p>
+  <p class="hint">Flags to isolate a problem: <a href="?phrases=0">?phrases=0</a> <a href="?interim=0">?interim=0</a> <a href="?continuous=0">?continuous=0</a> <a href="?local=0">?local=0</a> <a href="?warm=0">?warm=0</a> (combine with &amp;).</p>
   <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
   <pre id="log"></pre>
   <p class="hint"><a href="/">back to the booth</a></p>
@@ -60,6 +60,8 @@ const talker = supported && createTalker({
     if (s === "idle" && releasedAt) { $("lag").textContent = (performance.now() - releasedAt).toFixed(0) + " ms"; releasedAt = 0; }
   },
 });
+talker?.open();
+$("mode").textContent += talker?.warm ? ", warm session (SPACE gates)" : ", one session per hold";
 addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) talker.hold(); }
   if (e.key === "Escape") talker.clear();

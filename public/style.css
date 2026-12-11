@@ -68,6 +68,7 @@ body[data-mic="starting"] .bar,
 body[data-mic="listening"] .bar { border-color: var(--accent); box-shadow: 0 0 0 0.8vw color-mix(in srgb, var(--accent) 18%, transparent); }
 body[data-mic="listening"] .bar { animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { box-shadow: 0 0 0 1.4vw color-mix(in srgb, var(--accent) 10%, transparent); } }
+body[data-mic="warming"] .keys { opacity: 0.45; }
 .bar.nudge { animation: nudge 0.35s; }
 @keyframes nudge { 25% { transform: translateX(-0.8vw); } 75% { transform: translateX(0.8vw); } }
 
