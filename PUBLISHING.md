@@ -9,7 +9,7 @@ Goal: public GitHub repo, and `bunx booth-feedback <folder>` from npm for anyone
 - `bun pm pack --dry-run`: 17 files, 0.27 MB, fonts and `public/sample.wav` included. Also ships `public/tsconfig.json` and `public/web-speech.d.ts` (harmless, could be excluded).
 - `bunx` was verified only from a local tarball on Windows.
 - README promises `bunx booth-feedback <folder>`, which fails for anyone else until published.
-- No license file (`public/fonts/OFL.txt` covers only the font).
+- License: MIT (`LICENSE`, `package.json`); the font keeps its own OFL (`public/fonts/OFL.txt`).
 - `git log --all -p` has no line matching api key / secret / password / token.
 
 ## Unverified
@@ -19,6 +19,6 @@ Goal: public GitHub repo, and `bunx booth-feedback <folder>` from npm for anyone
 
 ## Steps
 
-1. Add a LICENSE, drop `private`, set the version.
+1. Drop `private`, set the version.
 2. `bun pm pack`, install the tarball in a temp project, run `bunx booth-feedback`.
 3. Make the GitHub repo public, `npm publish` (both off-machine: owner confirms).
