@@ -5,11 +5,16 @@
 <title>Self-test</title>
 <link rel="stylesheet" href="style.css">
 <style>
-  body { overflow: auto; }
+  html, body { height: auto; overflow: auto; }
   .screen { height: auto; min-height: 100vh; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.6em 2em; font-size: 1.4vw; margin: 0; }
   dt { color: var(--soft); }
   dd { margin: 0; font-weight: 700; }
+  h2 { margin: 1.2em 0 0; font-size: 2vw; }
+  .meter { height: 2.2vh; border-radius: 1vh; background: #0001; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.05s; }
+  button.t { align-self: flex-start; font: inherit; font-size: 1.2vw; padding: 0.5em 1em; border-radius: 0.5em; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; }
+  .pass { color: #2e7d32; } .fail { color: #b3261e; }
   pre { font-size: 1vw; color: var(--soft); max-height: 20vh; overflow: auto; margin: 0; }
 </style>
 </head>
@@ -26,6 +31,15 @@
     <dt>release -> text final</dt><dd id="lag">-</dd>
   </dl>
   <button id="setup-btn" type="button" hidden>Download the speech model</button>
+
+  <h2>1. Microphone</h2>
+  <dl><dt>device</dt><dd id="dev">-</dd><dt>level</dt><dd><div class="meter"><i id="lvl"></i></div></dd><dt>verdict</dt><dd id="micv">talk normally: the bar should jump past half</dd></dl>
+
+  <h2>2. Recognition on a recorded sentence (no mic)</h2>
+  <button class="t" id="sample-btn" type="button">Recognise the sample</button>
+  <dl><dt>expected</dt><dd id="exp"></dd><dt>heard</dt><dd id="heard">-</dd><dt>score</dt><dd id="score">-</dd></dl>
+
+  <h2>3. Your voice</h2>
   <div class="bar"><span id="said"></span> <span id="live"></span></div>
   <p class="hint">Flags to isolate a problem: <a href="?phrases=0">?phrases=0</a> <a href="?interim=0">?interim=0</a> <a href="?continuous=0">?continuous=0</a> <a href="?local=0">?local=0</a> <a href="?warm=0">?warm=0</a> (combine with &amp;).</p>
   <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
@@ -62,6 +76,88 @@ const talker = supported && createTalker({
 });
 talker?.open();
 $("mode").textContent += talker?.warm ? ", warm session (SPACE gates)" : ", one session per hold";
+// --- 1. mic level: the same default device speech recognition uses
+(async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const track = stream.getAudioTracks()[0];
+    $("dev").textContent = track.label || "(unnamed)";
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    const tick = () => {
+      an.getFloatTimeDomainData(buf);
+      const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
+      const db = 20 * Math.log10(rms + 1e-9); // -60 dB silence .. 0 dB full scale
+      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+      $("lvl").style.width = pct + "%";
+      peak = Math.max(peak * 0.995, pct);
+      $("micv").textContent = peak > 50 ? "mic OK (peak " + peak.toFixed(0) + "%)" : peak > 15 ? "quiet: move closer or raise the input volume" : "no signal: wrong device or muted?";
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (err) {
+    $("dev").textContent = "blocked: " + err.name;
+    $("micv").textContent = "allow the microphone for this site";
+  }
+})();
+
+// --- 2. a known sentence fed straight into recognition, to separate model problems from mic problems
+const EXPECTED = "I tried to make the seal jump off the poster and swim across the room";
+$("exp").textContent = EXPECTED;
+const words = (s) => s.toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);
+$("sample-btn").onclick = async () => {
+  const SRc = window.SpeechRecognition || window.webkitSpeechRecognition;
+  talker?.close(); // one session per browser
+  await new Promise((r) => setTimeout(r, 300));
+  const ctx = new AudioContext();
+  const audio = await ctx.decodeAudioData(await (await fetch("sample.wav")).arrayBuffer());
+  const dest = ctx.createMediaStreamDestination();
+  const src = ctx.createBufferSource();
+  src.buffer = audio;
+  src.connect(dest);
+  const r = new SRc();
+  r.lang = cfg.lang;
+  r.continuous = true;
+  r.interimResults = true;
+  if (status === "available") r.processLocally = true;
+  let text = "";
+  let firstAt = 0;
+  let t0 = 0;
+  r.onresult = (e) => {
+    if (!firstAt) firstAt = performance.now() - t0;
+    text = Array.from(e.results, (x) => x[0].transcript).join(" ");
+    $("heard").textContent = text;
+  };
+  r.onerror = (e) => log("sample error " + e.error);
+  const ended = new Promise((res) => (r.onend = res));
+  r.onstart = () => {
+    // give the model time to load before audio arrives (Firefox drops audio during init)
+    $("heard").textContent = "warming up...";
+    setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, 2500);
+  };
+  src.onended = () => setTimeout(() => r.stop(), 2000);
+  try {
+    r.start(dest.stream.getAudioTracks()[0]);
+  } catch (err) {
+    $("heard").textContent = "this browser can't take a recorded input (" + err.name + "); use step 3";
+    talker?.open();
+    return;
+  }
+  await ended;
+  const want = words(EXPECTED);
+  const got = new Set(words(text));
+  const hit = want.filter((w) => got.has(w)).length;
+  const pct = Math.round((hit / want.length) * 100);
+  $("score").className = pct >= 70 ? "pass" : "fail";
+  $("score").textContent = pct + "% of words" + (firstAt ? ", first text " + (firstAt / 1000).toFixed(1) + " s after audio" : ", no text at all");
+  log("sample score " + pct + "%");
+  talker?.open();
+};
+
 addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) talker.hold(); }
   if (e.key === "Escape") talker.clear();

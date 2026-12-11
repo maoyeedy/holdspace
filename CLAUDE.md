@@ -38,6 +38,7 @@ bun run e2e          # needs Google Chrome installed (Playwright channel "chrome
 ## Testing
 
 - `lib.test.ts`: one table-driven test per rule; expected values are literals.
+- `selftest.html` step 2 feeds `public/sample.wav` (Windows SAPI voice, 16 kHz mono) into `start(track)` and scores the words: it separates model problems from mic problems. Headless Google Chrome recognised it word for word via cloud.
 - Speech can't be unit-tested without a mic: change `speech.js` -> run `bun run e2e`, then the self-test page by voice in both browsers.
 - `scripts/e2e.ts` reads `data/2026-12-11-demo-day.jsonl` in its temp dir: update the name if `event` in `booth.toml` changes.
 
