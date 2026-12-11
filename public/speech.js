@@ -55,11 +55,20 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   let tailTimer = 0;
   let committed = "";
   let from = 0; // first result index of the current capture
+  let skip = 0; // words at the start of results[from..] already used by an earlier capture
+  // (Firefox keeps the whole session in one growing non-final result)
   let results = []; // latest event.results of the session, as [text, isFinal]
   let waiters = [];
   const settle = () => waiters.splice(0).forEach((f) => f());
 
-  const captured = () => join(...results.slice(from).map(([t]) => t));
+const words = (s) => s.split(/\s+/).filter(Boolean);
+  const captured = () => words(join(...results.slice(from).map(([t]) => t))).slice(skip).join(" ");
+  // mark everything heard so far as used; an unfinished result may keep growing, so remember its words
+  const consume = () => {
+    const i = results.findIndex(([, fin]) => !fin);
+    from = i < 0 ? results.length : i;
+    skip = words(join(...results.slice(from).map(([t]) => t))).length;
+  };
   const emit = () => onText(committed, capturing ? captured() : "");
 
   function make() {
@@ -97,6 +106,7 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
       }
       results = [];
       from = 0;
+      skip = 0;
       emit();
       if (holding || (warm && open)) start();
       else {
@@ -110,6 +120,7 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   function start() {
     results = [];
     from = 0;
+    skip = 0;
     rec = make();
     try {
       if (track && track.readyState === "live") rec.start(track); // the mic picked on the self-test page
@@ -125,7 +136,7 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
     if (!capturing || holding) return;
     committed = join(committed, dropStrayI(captured()));
     capturing = false;
-    from = results.length;
+    consume();
     emit();
     settle();
   }
@@ -147,8 +158,10 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
       if (!capturing) {
         capturing = true;
         // keep a phrase still in progress: under hall noise it often runs into the visitor's words
-        from = results.findIndex(([, fin]) => !fin);
-        if (from < 0) from = results.length;
+        const i = results.findIndex(([, fin]) => !fin);
+        const at = i < 0 ? results.length : i;
+        if (at !== from) skip = 0; // a new phrase: nothing in it used yet
+        from = at;
       }
       onState("listening");
       if (!rec) start();
@@ -169,7 +182,7 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
       capturing = false;
       clearTimeout(tailTimer);
       committed = "";
-      from = results.length;
+      consume();
       if (!warm) {
         rec?.abort();
         rec = null;

@@ -9,10 +9,10 @@ const PORT = "8799";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await Bun.sleep(800);
-const want = { warm: "make it swim backwards", cloud: "let me ride the coaster", click: "tap tap seal" };
+const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal" };
 const pinnedOk: string[] = [];
 let failed = false;
-for (const mode of ["warm", "cloud", "pinned", "click"] as const) {
+for (const mode of ["warm", "growing", "cloud", "pinned", "click"] as const) {
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("pageerror", e.message));
@@ -33,12 +33,22 @@ await page.addInitScript((mode) => {
     }
     stop() { this.abort(); } abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
+  class Growing {
+    // Firefox shape: the whole session is one result that grows and stays non-final
+    static async available() { return "available"; }
+    start() { this.onstart?.(); this._t = [];
+      const say = (t, at) => this._t.push(setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R(t, false)] }), at));
+      say("first thought", 400);                         // hold 300..600
+      say("first thought second thought", 2200);         // hold 2000..2400, after the 900 ms tail
+    }
+    stop() { this.abort(); } abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
+  }
   class Cloud {
     start() { this.onstart?.(); this._t = [setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R("let me ride", false)] }), 100)]; }
     stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R(mode === "click" ? "tap tap seal" : "let me ride the coaster", true)] }); this.onend?.(); }, 50); }
     abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
-  (window as any).SpeechRecognition = mode === "warm" ? Warm : Cloud;
+  (window as any).SpeechRecognition = mode === "warm" ? Warm : mode === "growing" ? Growing : Cloud;
 }, mode);
 if (mode === "click") {
   // mouse/touchpad only: click a card, press and hold the on-screen SPACE key, click ENTER
@@ -74,6 +84,23 @@ if (mode === "pinned") {
   await browser.close();
   continue;
 }
+if (mode === "growing") {
+  // two holds with a thinking pause: the second must not repeat the first
+  await page.goto(`http://localhost:${PORT}/`);
+  await page.waitForTimeout(200);
+  await page.keyboard.press("1");
+  await page.waitForTimeout(300);
+  for (const [down, up] of [[300, 600], [2000, 2400]]) {
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(up - down);
+    await page.keyboard.up("Space");
+    await page.waitForTimeout(down === 300 ? 1400 : 0);
+  }
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(2000);
+  await browser.close();
+  continue;
+}
 await page.goto(`http://localhost:${PORT}/`);
 await page.waitForTimeout(200);
 await page.keyboard.press(mode === "warm" ? "1" : "2");
@@ -94,6 +121,6 @@ for (const [mode, text] of Object.entries(want)) {
 const pinnedWant = "ask|Sent -- thank you! Hold SPACE to say more.";
 if (!pinnedOk.every((p) => p === pinnedWant) || pinnedOk.length !== 2) { failed = true; console.log("FAIL pinned", pinnedOk); }
 else console.log("ok   pinned stays on the question");
-if (entries.length !== 5) { failed = true; console.log("FAIL entries", entries); }
+if (entries.length !== 6) { failed = true; console.log("FAIL entries", entries); }
 server.kill();
 process.exit(failed ? 1 : 0);
