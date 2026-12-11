@@ -9,7 +9,7 @@ const PORT = "8799";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await Bun.sleep(800);
-const want = { warm: "make it swim backwards", cloud: "let me ride the coaster", click: "let me ride the coaster" };
+const want = { warm: "make it swim backwards", cloud: "let me ride the coaster", click: "tap tap seal" };
 const pinnedOk: string[] = [];
 let failed = false;
 for (const mode of ["warm", "cloud", "pinned", "click"] as const) {
@@ -35,7 +35,7 @@ await page.addInitScript((mode) => {
   }
   class Cloud {
     start() { this.onstart?.(); this._t = [setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R("let me ride", false)] }), 100)]; }
-    stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R("let me ride the coaster", true)] }); this.onend?.(); }, 50); }
+    stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R(mode === "click" ? "tap tap seal" : "let me ride the coaster", true)] }); this.onend?.(); }, 50); }
     abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
   (window as any).SpeechRecognition = mode === "warm" ? Warm : Cloud;
