@@ -47,7 +47,13 @@ const server = Bun.serve({
   },
 });
 
+// Startup banner: booth first, aligned values; per-game links in their own block (only with a picker).
 console.log(`booth:    ${server.url}`);
 console.log(`selftest: ${server.url}selftest.html`);
 console.log(`results:  ${server.url}results.html`);
-console.log(`saving to ${dataFile}`);
+console.log(`saving:   ${dataFile}`);
+if (cfg.games.length > 1) {
+  const w = Math.max(...cfg.games.map((g) => g.id.length));
+  console.log("\none game per kiosk (?game=<id> or ?game=<index>):");
+  for (const g of cfg.games) console.log(`  ${g.id.padEnd(w)}  ${server.url}?game=${g.id}`);
+}
