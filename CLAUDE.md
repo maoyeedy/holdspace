@@ -9,7 +9,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - `src/server.ts` -- Bun server on `localhost`; appends to `data/<event>.jsonl` (`DATA_DIR` overrides). Serves `public/` fresh from disk, so front-end edits need only a reload.
 - `public/speech.js` -- all Web Speech handling (the hard part); `app.js` the kiosk, `selftest.html` the per-machine check with an event log and URL flags, `results.html` the reader.
 - `scripts/firefox-check.ts` -- real on-device recognition in the installed Firefox on `public/sample.wav`.
-- `public/fonts/` -- self-hosted Onest variable font (latin, latin-ext) plus `OFL.txt`; no runtime fetch from Google, the booth works offline.
+- `public/fonts/` -- Onest, the booth's font (decided; use it for every page and new UI without asking): self-hosted variable woff2 (latin, latin-ext) plus `OFL.txt`, no runtime fetch, works offline.
 - `scripts/e2e.ts` -- the whole kiosk flow in Google Chrome with a fake `SpeechRecognition`, both speech modes.
 
 ## Commands
@@ -103,4 +103,3 @@ Links were checked live on 2026-12-11. Prefer the engine's own sources over blog
 - Bun server (`Bun.serve`): https://bun.sh/docs/api/http -- `bun test`: https://bun.sh/docs/cli/test -- `Bun.TOML` (booth.toml): https://bun.sh/docs/runtime/toml
 - Playwright launch options (`channel: "chrome"`, used by e2e): https://playwright.dev/docs/api/class-browsertype#browser-type-launch
 - Puppeteer over WebDriver BiDi (Firefox, used by firefox-check): https://pptr.dev/webdriver-bidi
-- Onest font (OFL 1.1), Google Fonts source: https://github.com/google/fonts/tree/main/ofl/onest
