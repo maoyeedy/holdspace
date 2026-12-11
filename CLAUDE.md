@@ -8,6 +8,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - `src/lib.ts` -- pure logic: config parsing, entry validation, CSV. Tested in `src/lib.test.ts`.
 - `src/server.ts` -- Bun server on `localhost`; appends to `data/<event>.jsonl` (`DATA_DIR` overrides). Serves `public/` fresh from disk, so front-end edits need only a reload.
 - `public/speech.js` -- all Web Speech handling (the hard part); `app.js` the kiosk, `selftest.html` the per-machine check with an event log and URL flags, `results.html` the reader.
+- `scripts/firefox-check.ts` -- real on-device recognition in the installed Firefox on `public/sample.wav`.
 - `scripts/e2e.ts` -- the whole kiosk flow in Google Chrome with a fake `SpeechRecognition`, both speech modes.
 
 ## Commands
@@ -21,14 +22,15 @@ bun run e2e          # needs Google Chrome installed (Playwright channel "chrome
 
 ## Speech decisions (verified, keep)
 
-- Firefox (160+) recognition is on-device only and loads the model at every `start()`; audio captured before init finishes is dropped. A session per key press lost the first seconds and recognised almost nothing. So on-device runs one **warm** session while a question is on screen and SPACE only gates which results are kept (from the first non-final result at key-down to ~900 ms after key-up). Source: Firefox tree `dom/media/docs/SpeechRecognition.md`.
+- Firefox (160+) recognition is on-device only; its design notes say it loads the model at every `start()` (Firefox tree `dom/media/docs/SpeechRecognition.md`). On-device therefore runs one **warm** session while a question is on screen and SPACE only gates which results are kept (from the first non-final result at key-down to ~900 ms after key-up). Measured on Firefox 162 / Windows with `bun run firefox-check`: a fresh session with audio from t=0 still got every word, so init loss was NOT the cause of the first failed mic test; the warm session stays because it costs nothing and removes start latency.
+- The first real-mic failure (session opened, ended after 3 s, no results, no error) is unexplained; suspects are the input device and level. The self-test's mic picker and meter exist for that: the picked device is stored in `localStorage` (`booth.mic`) and passed to `start(track)` on both pages.
 - Cloud recognition (Chrome without a local pack) uses one session per hold, so audio leaves the laptop only while the key is down. Chrome ends sessions on silence on its own; `onend` restarts while held.
 - `processLocally = true` whenever `SpeechRecognition.available({langs, processLocally: true})` says `available`; `install()` needs a user gesture (setup screen button).
 - Recognition needs a secure context; `http://localhost` is one, so the server binds `localhost` only.
 - Chromium distro builds lack Google API keys: cloud mode fails there. Use Google Chrome.
 - Firefox may flush a stray trailing "I" at stream end; `dropStrayI` removes it.
 - Firefox gaps as of 162: no `speechstart`/`speechend` events, CPU-only on Windows/Linux, no punctuation, one session per process.
-- Firefox speech UX on the real mic is still unconfirmed after the warm-session change; Chrome is known good.
+- Firefox 162 recognises `public/sample.wav` word for word through `start(track)` with any mix of `interimResults`, `continuous` and `phrases` (checked one by one). Real-mic quality is still unconfirmed; Chrome is known good.
 
 ## Modes
 
@@ -39,6 +41,7 @@ bun run e2e          # needs Google Chrome installed (Playwright channel "chrome
 
 - `lib.test.ts`: one table-driven test per rule; expected values are literals.
 - `selftest.html` step 2 feeds `public/sample.wav` (Windows SAPI voice, 16 kHz mono) into `start(track)` and scores the words: it separates model problems from mic problems. Headless Google Chrome recognised it word for word via cloud.
+- `bun run firefox-check` drives the installed Firefox (puppeteer-core, WebDriver BiDi, throwaway profile, model download prompt bypassed by a test pref) through self-test step 2 and fails under 70% of words. It downloads the en-US model each run.
 - Speech can't be unit-tested without a mic: change `speech.js` -> run `bun run e2e`, then the self-test page by voice in both browsers.
 - `scripts/e2e.ts` reads `data/2026-12-11-demo-day.jsonl` in its temp dir: update the name if `event` in `booth.toml` changes.
 

@@ -1,4 +1,4 @@
-import { createTalker, installLocal, localStatus, supported } from "./speech.js";
+import { createTalker, installLocal, localStatus, pickedMicTrack, supported } from "./speech.js";
 
 const IDLE_MS = 60_000; // a forgotten draft is saved (marked unsent) and the stand resets
 const SENT_MS = 2_500;
@@ -165,6 +165,7 @@ async function boot() {
     return show("setup");
   }
   talker = createTalker({
+    track: await pickedMicTrack(),
     lang: cfg.lang,
     local: status === "available",
     hints: cfg.games.flatMap((g) => g.hints),

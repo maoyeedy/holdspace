@@ -125,4 +125,5 @@ body.has-text #k-send kbd { background: var(--accent); }
   color: var(--soft);
   cursor: pointer;
 }
+select { font: inherit; font-size: 0.9em; padding: 0.2em 0.4em; border-radius: 0.4em; }
 button#setup-btn { align-self: flex-start; font: inherit; font-size: 1.6vw; padding: 0.8em 1.4em; border-radius: 0.6em; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; }

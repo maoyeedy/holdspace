@@ -19,7 +19,8 @@ Before the event, in a normal Firefox window:
 
 1. Open http://localhost:8787/selftest.html.
 2. Click "Download the speech model" if shown; allow the microphone and tick "Remember".
-3. Hold SPACE, talk, pause, keep talking. Check the live text and the "release -> text final" time.
+3. Step 1: pick the microphone and watch the level bar jump when you talk. Step 2: "Recognise the sample" should score 70% or more (this checks the speech model without a mic).
+4. Step 3: hold SPACE, talk, pause, keep talking. Check the live text and the "release -> text final" time.
 4. If Firefox struggles, repeat in Google Chrome (not Chromium: no speech keys).
 
 At the booth: `firefox --kiosk http://localhost:8787` (Alt+F4 exits).

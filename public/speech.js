@@ -32,9 +32,21 @@ export async function installLocal(lang) {
 
 // Firefox can flush a stray "I" at the end of a stream; drop a lone trailing "I".
 const dropStrayI = (s) => s.replace(/(^|\s)I\.?$/, "").trim();
+/** The microphone picked on the self-test page (saved per browser), as a live track; null -> browser default. */
+export async function pickedMicTrack() {
+  const id = localStorage.getItem("booth.mic");
+  if (!id || !navigator.mediaDevices) return null;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } });
+    return s.getAudioTracks()[0];
+  } catch {
+    return null; // device gone: fall back to the default mic
+  }
+}
+
 const join = (...parts) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
 
-export function createTalker({ lang, local, hints = [], onText, onState, debug = null, opts = {} }) {
+export function createTalker({ lang, local, hints = [], onText, onState, debug = null, opts = {}, track = null }) {
   const warm = local && opts.warm !== false;
   let rec = null;
   let open = false; // warm: session wanted while the question is on screen
@@ -100,7 +112,8 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
     from = 0;
     rec = make();
     try {
-      rec.start();
+      if (track && track.readyState === "live") rec.start(track); // the mic picked on the self-test page
+      else rec.start();
       onState(warm && !holding ? "warming" : "starting");
     } catch (err) {
       rec = null;

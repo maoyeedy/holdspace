@@ -33,7 +33,7 @@
   <button id="setup-btn" type="button" hidden>Download the speech model</button>
 
   <h2>1. Microphone</h2>
-  <dl><dt>device</dt><dd id="dev">-</dd><dt>level</dt><dd><div class="meter"><i id="lvl"></i></div></dd><dt>verdict</dt><dd id="micv">talk normally: the bar should jump past half</dd></dl>
+  <dl><dt>device</dt><dd><select id="dev-pick"></select> <span id="dev">-</span></dd><dt>level</dt><dd><div class="meter"><i id="lvl"></i></div></dd><dt>verdict</dt><dd id="micv">talk normally: the bar should jump past half</dd></dl>
 
   <h2>2. Recognition on a recorded sentence (no mic)</h2>
   <button class="t" id="sample-btn" type="button">Recognise the sample</button>
@@ -47,7 +47,7 @@
   <p class="hint"><a href="/">back to the booth</a></p>
 </main>
 <script type="module">
-import { createTalker, installLocal, localStatus, supported } from "./speech.js";
+import { createTalker, installLocal, localStatus, pickedMicTrack, supported } from "./speech.js";
 const $ = (id) => document.getElementById(id);
 const log = (m) => { $("log").textContent = new Date().toLocaleTimeString() + "  " + m + "\n" + $("log").textContent; };
 const cfg = await (await fetch("/api/config")).json();
@@ -61,7 +61,9 @@ if (status === "downloadable" || status === "downloading") {
   $("setup-btn").onclick = async () => { log("installing..."); log("install -> " + await installLocal(cfg.lang)); location.reload(); };
 }
 let releasedAt = 0;
+const micTrack = await pickedMicTrack();
 const talker = supported && createTalker({
+  track: micTrack,
   lang: cfg.lang,
   local: status === "available",
   hints: cfg.games.flatMap((g) => g.hints),
@@ -79,8 +81,19 @@ $("mode").textContent += talker?.warm ? ", warm session (SPACE gates)" : ", one 
 // --- 1. mic level: the same default device speech recognition uses
 (async () => {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const track = stream.getAudioTracks()[0];
+    const track = micTrack ?? (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0];
+    const stream = new MediaStream([track]);
+    // device picker: the booth page uses the same choice (saved in this browser)
+    const pick = $("dev-pick");
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+    const saved = localStorage.getItem("booth.mic") ?? "";
+    pick.replaceChildren(new Option("browser default", ""), ...devs.map((d) => new Option(d.label || d.deviceId.slice(0, 8), d.deviceId)));
+    pick.value = devs.some((d) => d.deviceId === saved) ? saved : "";
+    pick.onchange = () => {
+      if (pick.value) localStorage.setItem("booth.mic", pick.value);
+      else localStorage.removeItem("booth.mic");
+      location.reload();
+    };
     $("dev").textContent = track.label || "(unnamed)";
     const ctx = new AudioContext();
     const an = ctx.createAnalyser();
@@ -137,7 +150,8 @@ $("sample-btn").onclick = async () => {
   r.onstart = () => {
     // give the model time to load before audio arrives (Firefox drops audio during init)
     $("heard").textContent = "warming up...";
-    setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, 2500);
+    const wait = Number(new URLSearchParams(location.search).get("sampleWait") ?? 2500); // ?sampleWait=0 shows the init loss
+    setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, wait);
   };
   src.onended = () => setTimeout(() => r.stop(), 2000);
   try {

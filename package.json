@@ -6,11 +6,13 @@
     "start": "bun src/server.ts",
     "test": "bun test",
     "check": "tsc --noEmit",
-    "e2e": "bun scripts/e2e.ts"
+    "e2e": "bun scripts/e2e.ts",
+    "firefox-check": "bun scripts/firefox-check.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "latest",
-    "playwright": "latest"
+    "playwright": "latest",
+    "puppeteer-core": "latest"
   }
 }
