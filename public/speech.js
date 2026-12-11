@@ -10,10 +10,10 @@
 //   seconds of speech (dom/media/docs/SpeechRecognition.md in the Firefox tree).
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-// After the key goes up the on-device model is often still catching up (Firefox runs on CPU):
-// keep capturing until no new text for TAIL_QUIET_MS, but never longer than TAIL_MAX_MS.
-const TAIL_QUIET_MS = 1200;
-const TAIL_MAX_MS = 4000;
+// Release calls stop(): Firefox's model withholds an utterance's last word until the next word
+// or the end of the stream proves it complete (Mozilla D324701), and stop() ends the stream.
+// onend then commits and reopens the warm session; Firefox keeps the model process warm 5 s.
+const FLUSH_MAX_MS = 3000;
 
 export const supported = Boolean(SR);
 
@@ -55,12 +55,6 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   let open = false; // warm: session wanted while the question is on screen
   let holding = false;
   let capturing = false; // results are being kept (holding, plus the tail after release)
-  let tailTimer = 0;
-  let tailEnd = 0; // time the tail must end by
-  const armTail = () => {
-    clearTimeout(tailTimer);
-    tailTimer = setTimeout(endCapture, Math.max(0, Math.min(TAIL_QUIET_MS, tailEnd - Date.now())));
-  };
   let committed = "";
   let from = 0; // first result index of the current capture
   let skip = 0; // words at the start of results[from..] already used by an earlier capture
@@ -101,10 +95,7 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     r.onstart = () => onState(warm && !holding ? "ready" : "listening");
     r.onresult = (e) => {
       results = Array.from(e.results, (x) => [x[0].transcript, x.isFinal]);
-      if (capturing) {
-        emit();
-        if (!holding) armTail(); // still arriving: wait for it to go quiet
-      }
+      if (capturing) emit();
     };
     r.onerror = (e) => {
       if (e.error !== "no-speech" && e.error !== "aborted") onState("error", e.error);
@@ -114,6 +105,7 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       if (capturing) {
         committed = join(committed, holding ? captured() : dropStrayI(captured()));
         capturing = holding;
+        if (!capturing) settle();
       }
       results = [];
       from = 0;
@@ -165,7 +157,6 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     hold() {
       if (holding) return;
       holding = true;
-      clearTimeout(tailTimer);
       if (!capturing) {
         capturing = true;
         // keep a phrase still in progress: under hall noise it often runs into the visitor's words
@@ -180,19 +171,13 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     release() {
       if (!holding) return;
       holding = false;
-      if (warm) {
-        onState("ready");
-        tailEnd = Date.now() + TAIL_MAX_MS;
-        armTail();
-      } else {
-        onState("finishing");
-        rec?.stop(); // onend commits the last words
-      }
+      onState(warm ? "ready" : "finishing");
+      if (rec) rec.stop(); // flushes the withheld last words; onend commits them
+      else endCapture();
     },
     clear() {
       holding = false;
       capturing = false;
-      clearTimeout(tailTimer);
       committed = "";
       consume();
       if (!warm) {
@@ -203,7 +188,7 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       settle();
     },
     /** resolves once the last words are in (or after maxMs) */
-    settled(maxMs = TAIL_MAX_MS + 500) {
+    settled(maxMs = FLUSH_MAX_MS) {
       if (!capturing && (warm || !rec)) return Promise.resolve();
       return new Promise((r) => {
         waiters.push(r);

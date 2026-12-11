@@ -9,7 +9,7 @@ const PORT = "8799";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await Bun.sleep(800);
-const want = { warm: "make it swim backwards", growing: "first thought lands late second thought also late", cloud: "let me ride the coaster", click: "tap tap seal" };
+const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal" };
 const pinnedOk: string[] = [];
 let failed = false;
 for (const mode of ["warm", "growing", "cloud", "pinned", "click"] as const) {
@@ -29,21 +29,18 @@ await page.addInitScript((mode) => {
       push("make it", true, 450);
       push("swim backwards", true, 700);     // released at 800, within tail
       push("I", true, 1000);                 // stray, within tail
-      push("bystander noise", true, 3500);   // after the tail goes quiet (1.2 s after the stray "I")
+      push("bystander noise", true, 2200);   // after release
     }
     stop() { this.abort(); } abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
   class Growing {
-    // Firefox shape: the whole session is one result that grows and stays non-final
+    // Firefox shape: one growing non-final result; the last word is withheld until the next
+    // word or stop() ends the stream (Mozilla D324701)
     static async available() { return "available"; }
-    start() { this.onstart?.(); this._t = [];
-      const say = (t, at) => this._t.push(setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R(t, false)] }), at));
-      say("first thought", 400);                         // hold 300..600
-      say("first thought lands late", 1700);             // CPU model still catching up, 1.1 s after release
-      say("first thought lands late second thought", 3500); // hold 3300..3700, after the tail
-      say("first thought lands late second thought also late", 4800); // ENTER already pressed at release
-    }
-    stop() { this.abort(); } abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
+    start() { this.heard = []; (window as any).__rec = this; this.onstart?.(); }
+    speak(t) { this.heard.push(...t.split(" ")); this.onresult?.({ resultIndex: 0, results: [R(this.heard.slice(0, -1).join(" "), false)] }); }
+    stop() { setTimeout(() => { if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [R(this.heard.join(" "), true)] }); this.onend?.(); }, 200); }
+    abort() { setTimeout(() => this.onend?.(), 10); }
   }
   class Cloud {
     start() { this.onstart?.(); this._t = [setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R("let me ride", false)] }), 100)]; }
@@ -87,19 +84,21 @@ if (mode === "pinned") {
   continue;
 }
 if (mode === "growing") {
-  // two holds with a thinking pause: the second must not repeat the first
+  // speak, release, think, speak again, ENTER at release: no word lost, none repeated
   await page.goto(`http://localhost:${PORT}/`);
   await page.waitForTimeout(200);
   await page.keyboard.press("1");
   await page.waitForTimeout(300);
-  for (const [down, up] of [[300, 600], [3300, 3700]]) {
+  for (const said of ["first thought", "second thought"]) {
     await page.keyboard.down("Space");
-    await page.waitForTimeout(up - down);
+    await page.waitForTimeout(100);
+    await page.evaluate((t) => (window as any).__rec.speak(t), said);
+    await page.waitForTimeout(200);
     await page.keyboard.up("Space");
-    await page.waitForTimeout(down === 300 ? 2700 : 0);
+    if (said === "first thought") await page.waitForTimeout(1500);
   }
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(5000);
+  await page.waitForTimeout(1500);
   await browser.close();
   continue;
 }
