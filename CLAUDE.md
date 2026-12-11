@@ -1,0 +1,45 @@
+# CLAUDE.md -- booth-feedback
+
+Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and talk, ENTER sends. Private repo; README.md is the operator's guide, this file is for development.
+
+## Layout
+
+- `booth.toml` -- the booth: `[[game]]` instances (0 = one general question, 1 = no picker). The only file an operator edits.
+- `src/lib.ts` -- pure logic: config parsing, entry validation, CSV. Tested in `src/lib.test.ts`.
+- `src/server.ts` -- Bun server on `localhost`; appends to `data/<event>.jsonl` (`DATA_DIR` overrides). Serves `public/` fresh from disk, so front-end edits need only a reload.
+- `public/speech.js` -- all Web Speech handling (the hard part); `app.js` the kiosk, `selftest.html` the per-machine check with an event log and URL flags, `results.html` the reader.
+- `scripts/e2e.ts` -- the whole kiosk flow in Google Chrome with a fake `SpeechRecognition`, both speech modes.
+
+## Commands
+
+```sh
+bun start            # http://localhost:8787
+bun test             # lib rules
+bunx tsc --noEmit    # src/ only; public/ is plain JS
+bun run e2e          # needs Google Chrome installed (Playwright channel "chrome")
+```
+
+## Speech decisions (verified, keep)
+
+- Firefox (160+) recognition is on-device only and loads the model at every `start()`; audio captured before init finishes is dropped. A session per key press lost the first seconds and recognised almost nothing. So on-device runs one **warm** session while a question is on screen and SPACE only gates which results are kept (from the first non-final result at key-down to ~900 ms after key-up). Source: Firefox tree `dom/media/docs/SpeechRecognition.md`.
+- Cloud recognition (Chrome without a local pack) uses one session per hold, so audio leaves the laptop only while the key is down. Chrome ends sessions on silence on its own; `onend` restarts while held.
+- `processLocally = true` whenever `SpeechRecognition.available({langs, processLocally: true})` says `available`; `install()` needs a user gesture (setup screen button).
+- Recognition needs a secure context; `http://localhost` is one, so the server binds `localhost` only.
+- Chromium distro builds lack Google API keys: cloud mode fails there. Use Google Chrome.
+- Firefox may flush a stray trailing "I" at stream end; `dropStrayI` removes it.
+- Firefox gaps as of 162: no `speechstart`/`speechend` events, CPU-only on Windows/Linux, no punctuation, one session per process.
+- Firefox speech UX on the real mic is still unconfirmed after the warm-session change; Chrome is known good.
+
+## Testing
+
+- `lib.test.ts`: one table-driven test per rule; expected values are literals.
+- Speech can't be unit-tested without a mic: change `speech.js` -> run `bun run e2e`, then the self-test page by voice in both browsers.
+- `scripts/e2e.ts` reads `data/2026-12-11-demo-day.jsonl` in its temp dir: update the name if `event` in `booth.toml` changes.
+
+## References
+
+- Firefox implementation notes: https://github.com/mozilla-firefox/firefox/blob/main/dom/media/docs/SpeechRecognition.md
+- MDN SpeechRecognition: https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
+- MDN on-device example (`available`/`install`/`processLocally`/phrases): https://github.com/mdn/dom-examples/tree/main/web-speech-api/on-device-speech-color-changer
+- Chrome on-device Web Speech (Chrome 139+): https://groups.google.com/a/chromium.org/g/blink-dev/c/VNOok2dbmHM
+- Chrome continuous-mode ending on silence: https://github.com/WICG/speech-api/issues/99

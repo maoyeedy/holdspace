@@ -5,7 +5,7 @@ import { type Entry, parseConfig, toCsv, toEntry } from "./lib";
 const ROOT = join(import.meta.dir, "..");
 const configPath = Bun.argv[2] ?? join(ROOT, "booth.toml");
 const cfg = parseConfig(await Bun.file(configPath).text());
-const dataDir = join(ROOT, "data");
+const dataDir = Bun.env.DATA_DIR ?? join(ROOT, "data");
 const dataFile = join(dataDir, `${cfg.event}.jsonl`);
 await mkdir(dataDir, { recursive: true });
 const port = Number(Bun.env.PORT ?? 8787);
