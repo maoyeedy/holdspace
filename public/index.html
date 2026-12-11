@@ -11,7 +11,7 @@
   <p class="kicker" id="title"></p>
   <h1>Which one did you play?</h1>
   <div id="games" class="games"></div>
-  <p class="hint">press a number or tap a card</p>
+  <p class="hint">press its number</p>
 </main>
 
 <main id="ask" class="screen" hidden>
@@ -20,9 +20,9 @@
   <h1 id="question"></h1>
   <div id="bar" class="bar" aria-live="polite"><span id="said"></span><span id="live"></span><span id="placeholder">anything goes -- a wish, a gripe, a weird idea</span></div>
   <div class="keys">
-    <div class="key" id="k-talk"><kbd class="space">SPACE</kbd><span>hold to talk</span></div>
-    <div class="key" id="k-send"><kbd>ENTER</kbd><span>send</span></div>
-    <div class="key small" id="k-clear"><kbd>ESC</kbd><span>start over</span></div>
+    <button class="key" id="k-talk" type="button" tabindex="-1"><kbd class="space">SPACE</kbd><span>hold to talk</span></button>
+    <button class="key" id="k-send" type="button" tabindex="-1"><kbd>ENTER</kbd><span>send</span></button>
+    <button class="key small" id="k-clear" type="button" tabindex="-1"><kbd>ESC</kbd><span>start over</span></button>
   </div>
   <p class="note">Voice to text only. No audio is kept. No names.</p>
   <p class="error" id="error" hidden></p>

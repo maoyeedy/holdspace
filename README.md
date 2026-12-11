@@ -33,6 +33,8 @@ Two pinned windows side by side work: a window gives up the microphone when it l
 
 ## Keys
 
+The keyboard is the main way in; every key on screen can also be clicked (hold the SPACE key with the mouse or touchpad).
+
 | screen | key | does |
 |---|---|---|
 | pick | 1, 2, ... or tap | choose a game |

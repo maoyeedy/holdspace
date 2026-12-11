@@ -180,6 +180,35 @@ async function boot() {
 
 $("back").onclick = home;
 
+// Click fallback: the on-screen keys work with a mouse or touchpad too. They never take focus,
+// so the physical keys keep going to the page (no double send from a focused button).
+for (const b of document.querySelectorAll(".keys button")) b.addEventListener("mousedown", (e) => e.preventDefault());
+const talkBtn = $("k-talk");
+talkBtn.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  talkBtn.setPointerCapture(e.pointerId); // keep the hold even if the pointer drifts off the key
+  pressed(true);
+  talker?.hold();
+});
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+  talkBtn.addEventListener(ev, () => {
+    pressed(false);
+    talker?.release();
+  });
+$("k-send").onclick = () => send();
+$("k-clear").onclick = () => escape();
+
+function pressed(on) {
+  document.body.classList.toggle("holding", on);
+}
+
+function escape() {
+  if (talker.text()) {
+    talker.clear();
+    $("error").hidden = true;
+  } else if (!noPicker()) home();
+}
+
 addEventListener("keydown", (e) => {
   const screen = document.body.dataset.screen;
   if (screen === "sent") {
@@ -200,21 +229,20 @@ addEventListener("keydown", (e) => {
   if (screen !== "ask") return;
   if (e.code === "Space") {
     e.preventDefault();
+    pressed(true);
     if (!e.repeat) talker.hold();
   } else if (e.key === "Enter") {
     e.preventDefault();
     send();
   } else if (e.key === "Escape") {
-    if (talker.text()) {
-      talker.clear();
-      $("error").hidden = true;
-    } else home();
+    escape();
   }
 });
 
 addEventListener("keyup", (e) => {
   if (e.code === "Space" && document.body.dataset.screen === "ask") {
     e.preventDefault();
+    pressed(false);
     talker.release();
   }
 });
@@ -222,6 +250,7 @@ addEventListener("keyup", (e) => {
 // Only one recognition session per browser: a window gives the mic up when it loses focus,
 // so two pinned windows side by side work.
 addEventListener("blur", () => {
+  pressed(false);
   talker?.release();
   talker?.close();
 });
