@@ -1,6 +1,9 @@
 {
   "name": "booth-feedback",
+  "version": "0.1.0",
   "private": true,
+  "bin": { "booth-feedback": "src/server.ts" },
+  "files": ["src/server.ts", "src/lib.ts", "public", "booth.example.toml"],
   "type": "module",
   "scripts": {
     "start": "bun src/server.ts",

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { parseConfig, toCsv, toEntry } from "./lib";
+import { type BoothPaths, parseConfig, resolveBooth, toCsv, toEntry } from "./lib";
 
-const cfg = parseConfig(await Bun.file(new URL("../booth.toml", import.meta.url)).text());
+const cfg = parseConfig(await Bun.file(new URL("../booth.example.toml", import.meta.url)).text());
 const now = new Date("2026-12-11T13:00:00Z");
 
 test("an entry is stored only for a known game or none, with non-empty text", () => {
@@ -29,4 +29,16 @@ test("config with no games is a single-question booth; bad ids are rejected", ()
 test("CSV quotes every cell so commas, quotes and newlines survive", () => {
   const csv = toCsv([{ ts: "t", event: "e", game: "g", question: "q", text: 'say "hi", ok' }]);
   expect(csv).toBe('ts,game,question,text,unsent\n"t","g","q","say ""hi"", ok",""\n');
+});
+
+test("entries are saved next to the config; no argument is a demo saved to temp", () => {
+  const env = { example: "/repo/booth.example.toml", tmp: "/tmp/booth-demo" };
+  const cases: [string | undefined, boolean, object, BoothPaths][] = [
+    [undefined, false, env, { config: "/repo/booth.example.toml", dataDir: "/tmp/booth-demo", demo: true }],
+    ["/ev/demo-day", true, env, { config: "/ev/demo-day/booth.toml", dataDir: "/ev/demo-day", demo: false }],
+    ["/ev/demo-day/", true, env, { config: "/ev/demo-day/booth.toml", dataDir: "/ev/demo-day", demo: false }],
+    ["C:\\ev\\day.toml", false, env, { config: "C:\\ev\\day.toml", dataDir: "C:\\ev", demo: false }],
+    ["/ev/day.toml", false, { ...env, dataDir: "/override" }, { config: "/ev/day.toml", dataDir: "/override", demo: false }],
+  ];
+  for (const [arg, isDir, e, want] of cases) expect(resolveBooth(arg, isDir, e as typeof env)).toEqual(want);
 });

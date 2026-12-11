@@ -1,11 +1,30 @@
-import { appendFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import { type Entry, parseConfig, toCsv, toEntry } from "./lib";
+#!/usr/bin/env bun
+import { appendFile, copyFile, mkdir, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, normalize, resolve } from "node:path";
+import { type Entry, parseConfig, resolveBooth, toCsv, toEntry } from "./lib";
 
 const ROOT = join(import.meta.dir, "..");
-const configPath = Bun.argv[2] ?? join(ROOT, "booth.toml");
-const cfg = parseConfig(await Bun.file(configPath).text());
-const dataDir = Bun.env.DATA_DIR ?? join(ROOT, "data");
+// bun start [folder | file.toml]: entries are saved next to the config, never in this repo.
+const arg = Bun.argv[2] === undefined ? undefined : resolve(Bun.argv[2]);
+// Anything not named *.toml is an event folder, created if new.
+const isDir = arg !== undefined && ((await stat(arg).catch(() => null))?.isDirectory() === true || !arg.endsWith(".toml"));
+const booth = resolveBooth(arg, isDir, { example: join(ROOT, "booth.example.toml"), tmp: join(tmpdir(), "booth-feedback-demo"), dataDir: Bun.env.DATA_DIR });
+booth.config = normalize(booth.config);
+const configFile = Bun.file(booth.config);
+if (!(await configFile.exists())) {
+  // A new event folder gets the example to edit; a missing .toml file is a typo.
+  if (!isDir) {
+    console.error(`no booth config at ${booth.config}`);
+    process.exit(1);
+  }
+  await mkdir(arg!, { recursive: true });
+  await copyFile(join(ROOT, "booth.example.toml"), booth.config);
+  console.log(`created ${booth.config}\nedit it (event, games), then run again with the same folder`);
+  process.exit(0);
+}
+const cfg = parseConfig(await configFile.text());
+const dataDir = booth.dataDir;
 const dataFile = join(dataDir, `${cfg.event}.jsonl`);
 await mkdir(dataDir, { recursive: true });
 const port = Number(Bun.env.PORT ?? 8787);
@@ -48,9 +67,11 @@ const server = Bun.serve({
 });
 
 // Startup banner: booth first, aligned values; per-game links in their own block (only with a picker).
+if (booth.demo) console.log("DEMO: example config, entries go to a temp folder. Real event: pass a folder (new ones get a booth.toml to edit)\n");
 console.log(`booth:    ${server.url}`);
 console.log(`selftest: ${server.url}selftest.html`);
 console.log(`results:  ${server.url}results.html`);
+console.log(`config:   ${booth.config}`);
 console.log(`saving:   ${dataFile}`);
 if (cfg.games.length > 1) {
   const w = Math.max(...cfg.games.map((g) => g.id.length));

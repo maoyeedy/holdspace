@@ -4,9 +4,9 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 
 ## Layout
 
-- `booth.toml` -- the booth: `[[game]]` instances (0 = one general question, 1 = no picker). The only file an operator edits.
+- `booth.example.toml` -- the template: `[[game]]` instances (0 = one general question, 1 = no picker). Operators keep their own `booth.toml` in an event folder outside the repo; `bun start <folder>` creates it from the example. No argument = demo of the example, saved to a temp dir.
 - `src/lib.ts` -- pure logic: config parsing, entry validation, CSV. Tested in `src/lib.test.ts`.
-- `src/server.ts` -- Bun server on `localhost`; appends to `data/<event>.jsonl` (`DATA_DIR` overrides). Serves `public/` fresh from disk, so front-end edits need only a reload.
+- `src/server.ts` -- Bun server on `localhost`; appends to `<event>.jsonl` next to the config (`resolveBooth` in `lib.ts`; `DATA_DIR` overrides). Feedback never lives in the repo. Also the package `bin`, so `bunx booth-feedback <folder>` works (verified from a packed tarball; not published). Serves `public/` fresh from disk, so front-end edits need only a reload.
 - `public/speech.js` -- all Web Speech handling (the hard part); `app.js` the kiosk, `selftest.html` the per-machine check with an event log and URL flags, `results.html` the reader.
 - `scripts/speech-check.ts` -- real recognition of `public/sample.wav` in the installed Firefox (on-device) or Google Chrome (cloud unless its local pack is installed).
 - `scripts/browsers.ts` -- launches the installed Firefox/Chrome through puppeteer-core for both scripts. Playwright's own Firefox 162 reports on-device `unavailable` (no model), so it is not used.
@@ -55,7 +55,7 @@ What the visitor feels is decided here, not in the CSS. Each rule below fixed a 
 - e2e fakes: `Warm` (separate finals, chatter around the hold), `Growing` (Firefox shape: one growing non-final result, last word withheld until `stop()`; driven by `window.__rec.speak()`), `Cloud`. A new speech bug gets a fake that reproduces it, failing on the old code first.
 - `speech-check` only scores one clip in one session: it cannot catch push-to-talk timing bugs. Those need a manual voice test in Firefox.
 - Speech can't be unit-tested without a mic: change `speech.js` -> run `bun run e2e`, then the self-test page by voice in both browsers.
-- `scripts/e2e.ts` reads `data/2026-12-11-demo-day.jsonl` in its temp dir: update the name if `event` in `booth.toml` changes.
+- `scripts/e2e.ts` reads `2026-12-11-demo-day.jsonl` in its temp dir: update the name if `event` in `booth.example.toml` changes.
 
 ## References
 
@@ -96,6 +96,6 @@ Links were checked live on 2026-12-11. Prefer the engine's own sources over blog
 
 ### Tooling
 
-- Bun server (`Bun.serve`): https://bun.sh/docs/api/http -- `bun test`: https://bun.sh/docs/cli/test -- `Bun.TOML` (booth.toml): https://bun.sh/docs/runtime/toml
+- Bun server (`Bun.serve`): https://bun.sh/docs/api/http -- `bun test`: https://bun.sh/docs/cli/test -- `Bun.TOML` (booth config): https://bun.sh/docs/runtime/toml
 - Why not Playwright's Firefox (patched build, branded Firefox unsupported): https://playwright.dev/docs/browsers
 - Puppeteer over WebDriver BiDi (Firefox in e2e and speech-check): https://pptr.dev/webdriver-bidi

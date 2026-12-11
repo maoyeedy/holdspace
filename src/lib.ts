@@ -58,3 +58,15 @@ export function toCsv(entries: Entry[]): string {
   const rows = entries.map((e) => [e.ts, e.game ?? "", e.question, e.text, e.unsent ? "yes" : ""].map(cell).join(","));
   return [head.join(","), ...rows].join("\n") + "\n";
 }
+
+export type BoothPaths = { config: string; dataDir: string; demo: boolean };
+
+/** Where the booth reads its config and writes entries. No arg: the example, saved to a temp dir.
+ *  A folder: its booth.toml. A .toml file: that file. Entries go next to the config; DATA_DIR overrides. */
+export function resolveBooth(arg: string | undefined, isDir: boolean, env: { example: string; tmp: string; dataDir?: string }): BoothPaths {
+  const join = (d: string, f: string) => d.replace(/[\\/]+$/, "") + "/" + f;
+  const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, "") || ".";
+  const config = arg === undefined ? env.example : isDir ? join(arg, "booth.toml") : arg;
+  const dataDir = env.dataDir ?? (arg === undefined ? env.tmp : dirOf(config));
+  return { config, dataDir, demo: arg === undefined };
+}

@@ -1,18 +1,28 @@
 # booth-feedback
 
-A walk-up feedback stand for playtests and demo days. A visitor picks the game they played, holds SPACE and talks, sees their words live, and presses ENTER. Each entry is one line in `data/<event>.jsonl` with a timestamp.
+A walk-up feedback stand for playtests and demo days. A visitor picks the game they played, holds SPACE and talks, sees their words live, and presses ENTER. Each entry is one line in `<event>.jsonl`, saved next to the booth's config, with a timestamp.
 
 Voice becomes text in the browser (Web Speech API). With Firefox 160+ that runs on the laptop; no audio is stored anywhere.
 
 ## Configure
 
-Edit `booth.toml`: one `[[game]]` per game. No games -> one general question. One game -> no picker.
+One folder per event holds its `booth.toml` and the feedback collected there; nothing is saved inside this repo, so cleaning or re-cloning it loses nothing.
+
+```sh
+bun start ~/booths/demo-day     # new folder: creates booth.toml from booth.example.toml, then exits
+# edit ~/booths/demo-day/booth.toml: one [[game]] per game. No games -> one general question. One game -> no picker.
+bun start ~/booths/demo-day     # runs the booth; entries go to ~/booths/demo-day/<event>.jsonl
+```
+
+A path to a `.toml` file works too (entries go next to it). With no argument, `bun start` runs `booth.example.toml` as a demo and saves to a temp folder. `DATA_DIR=...` overrides where entries go.
+
+Without cloning: `bunx booth-feedback <folder>` (needs Bun; not published to npm yet).
 
 ## Run (Arch Linux)
 
 ```sh
 bun install
-bun start                 # http://localhost:8787 ; PORT=... to change
+bun start <event-folder>  # http://localhost:8787 ; PORT=... to change
 ```
 
 Before the event, in a normal Firefox window:
@@ -28,9 +38,9 @@ At the booth: `firefox --kiosk http://localhost:8787` (Alt+F4 exits).
 Two modes, same server:
 
 - `http://localhost:8787` -- picker: choose the game, talk, a thank-you screen, back to the picker (SPACE on the thank-you screen goes back to the same question).
-- `http://localhost:8787/?game=common-seal` (or `?game=1`, the 1-based position in `booth.toml`) -- pinned to one game: no picker, no thank-you screen; after ENTER it stays on the question so the visitor can keep talking.
+- `http://localhost:8787/?game=common-seal` (or `?game=1`, the 1-based position in the config) -- pinned to one game: no picker, no thank-you screen; after ENTER it stays on the question so the visitor can keep talking.
 
-Two pinned windows side by side work: a window gives up the microphone when it loses focus, so click the one you want to talk to. An id survives reordering `booth.toml`; an index does not.
+Two pinned windows side by side work: a window gives up the microphone when it loses focus, so click the one you want to talk to. An id survives reordering the games; an index does not.
 
 ## Keys
 

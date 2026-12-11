@@ -6,10 +6,11 @@ set shell := ["bash", "-cu"]
 default:
     @just --list
 
-# Booth server on http://localhost:8787 (Ctrl+C stops it)
+# Booth server on http://localhost:8787: event folder or .toml (none = demo, saved to temp)
 [no-exit-message]
-run:
-    bun src/server.ts
+[positional-arguments]
+run *booth:
+    bun src/server.ts "$@"
 
 # Unit tests for src/lib.ts rules
 test:

@@ -1,8 +1,9 @@
+# Copy this file into a folder of its own (one folder per event) and run `bun start <folder>`.
 # One booth, one file. Each [[game]] is one instance on the start screen.
 # No [[game]] at all -> the start screen is skipped and only `question` is asked.
 
 title = "Demo Day"
-event = "2026-12-11-demo-day"   # entries go to data/<event>.jsonl
+event = "2026-12-11-demo-day"   # entries go to <event>.jsonl next to this file
 question = "Anything on your mind? Say it."
 lang = "en-US"
 
