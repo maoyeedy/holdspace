@@ -27,6 +27,7 @@
   </dl>
   <button id="setup-btn" type="button" hidden>Download the speech model</button>
   <div class="bar"><span id="said"></span> <span id="live"></span></div>
+  <p class="hint">Flags to isolate a problem: <a href="?phrases=0">?phrases=0</a> <a href="?interim=0">?interim=0</a> <a href="?continuous=0">?continuous=0</a> <a href="?local=0">?local=0</a> (combine with &amp;).</p>
   <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
   <pre id="log"></pre>
   <p class="hint"><a href="/">back to the booth</a></p>
@@ -50,6 +51,8 @@ const talker = supported && createTalker({
   lang: cfg.lang,
   local: status === "available",
   hints: cfg.games.flatMap((g) => g.hints),
+  debug: (m) => log("ev " + m),
+  opts: Object.fromEntries([...new URLSearchParams(location.search)].map(([k, v]) => [k, v !== "0"])),
   onText(said, live) { $("said").textContent = said; $("live").textContent = live; },
   onState(s, d) {
     $("mic").textContent = s + (d ? " (" + d + ")" : "");

@@ -21,7 +21,7 @@ export async function installLocal(lang) {
   return SR.install({ langs: [lang], processLocally: true });
 }
 
-export function createTalker({ lang, local, hints = [], onText, onState }) {
+export function createTalker({ lang, local, hints = [], onText, onState, debug = null, opts = {} }) {
   let rec = null;
   let holding = false;
   let committed = ""; // text from finished sessions
@@ -37,10 +37,16 @@ export function createTalker({ lang, local, hints = [], onText, onState }) {
   function make() {
     const r = new SR();
     r.lang = lang;
-    r.continuous = true;
-    r.interimResults = true;
-    if (local) r.processLocally = true;
-    if (hints.length && typeof SpeechRecognitionPhrase === "function") {
+    r.continuous = opts.continuous ?? true;
+    r.interimResults = opts.interim ?? true;
+    if (local && opts.local !== false) r.processLocally = true;
+    if (debug) {
+      for (const ev of ["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "nomatch", "end"])
+        r.addEventListener(ev, () => debug(ev));
+      r.addEventListener("error", (e) => debug("error " + e.error + (e.message ? " " + e.message : "")));
+      r.addEventListener("result", (e) => debug(`result #${e.resultIndex}/${e.results.length} "${e.results[e.results.length - 1][0].transcript}"`));
+    }
+    if (opts.phrases !== false && hints.length && typeof SpeechRecognitionPhrase === "function") {
       try {
         r.phrases = hints.map((h) => new SpeechRecognitionPhrase(h, 3.0));
       } catch {}
