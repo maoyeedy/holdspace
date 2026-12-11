@@ -13,7 +13,8 @@
     "strict": false,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": []
+    "types": [],
+    "moduleDetection": "force"
   },
   "include": [
     "*.js",
