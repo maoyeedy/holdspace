@@ -30,6 +30,11 @@ bun run e2e          # needs Google Chrome installed (Playwright channel "chrome
 - Firefox gaps as of 162: no `speechstart`/`speechend` events, CPU-only on Windows/Linux, no punctuation, one session per process.
 - Firefox speech UX on the real mic is still unconfirmed after the warm-session change; Chrome is known good.
 
+## Modes
+
+- Root URL = picker flow; `?game=<id|index>` pins one game (`noPicker()` in `app.js`): inline "Sent" in the bar instead of the thank-you screen, idle drafts save and stay.
+- One recognition session per browser process: the window closes its session on `blur` and reopens on `focus`.
+
 ## Testing
 
 - `lib.test.ts`: one table-driven test per rule; expected values are literals.

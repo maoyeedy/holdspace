@@ -63,6 +63,7 @@ a { color: inherit; }
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 #live { color: var(--soft); }
+body.just-sent #placeholder { color: var(--accent); font-style: normal; font-weight: 700; }
 #placeholder { color: color-mix(in srgb, var(--soft) 60%, transparent); font-weight: 500; font-style: italic; }
 body[data-mic="starting"] .bar,
 body[data-mic="listening"] .bar { border-color: var(--accent); box-shadow: 0 0 0 0.8vw color-mix(in srgb, var(--accent) 18%, transparent); }

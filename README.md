@@ -24,6 +24,13 @@ Before the event, in a normal Firefox window:
 
 At the booth: `firefox --kiosk http://localhost:8787` (Alt+F4 exits).
 
+Two modes, same server:
+
+- `http://localhost:8787` -- picker: choose the game, talk, a thank-you screen, back to the picker (SPACE on the thank-you screen goes back to the same question).
+- `http://localhost:8787/?game=common-seal` (or `?game=1`, the 1-based position in `booth.toml`) -- pinned to one game: no picker, no thank-you screen; after ENTER it stays on the question so the visitor can keep talking.
+
+Two pinned windows side by side work: a window gives up the microphone when it loses focus, so click the one you want to talk to. An id survives reordering `booth.toml`; an index does not.
+
 ## Keys
 
 | screen | key | does |

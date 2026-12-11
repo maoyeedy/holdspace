@@ -10,8 +10,9 @@ const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await Bun.sleep(800);
 const want = { warm: "make it swim backwards", cloud: "let me ride the coaster" };
+const pinnedOk: string[] = [];
 let failed = false;
-for (const mode of ["warm", "cloud"] as const) {
+for (const mode of ["warm", "cloud", "pinned"] as const) {
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("pageerror", e.message));
@@ -39,6 +40,21 @@ await page.addInitScript((mode) => {
   }
   (window as any).SpeechRecognition = mode === "warm" ? Warm : Cloud;
 }, mode);
+if (mode === "pinned") {
+  // pinned by index: no picker, no thanks screen; two sends in a row stay on the question
+  await page.goto(`http://localhost:${PORT}/?game=2`);
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(300);
+    await page.keyboard.up("Space");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    pinnedOk.push(await page.evaluate(() => document.body.dataset.screen + "|" + document.getElementById("placeholder")!.textContent));
+  }
+  await browser.close();
+  continue;
+}
 await page.goto(`http://localhost:${PORT}/`);
 await page.waitForTimeout(200);
 await page.keyboard.press(mode === "warm" ? "1" : "2");
@@ -56,6 +72,9 @@ for (const [mode, text] of Object.entries(want)) {
   failed ||= !ok;
   console.log(ok ? "ok  " : "FAIL", mode, JSON.stringify(text));
 }
-if (entries.length !== 2) { failed = true; console.log("FAIL entries", entries); }
+const pinnedWant = "ask|Sent -- thank you! Hold SPACE to say more.";
+if (!pinnedOk.every((p) => p === pinnedWant) || pinnedOk.length !== 2) { failed = true; console.log("FAIL pinned", pinnedOk); }
+else console.log("ok   pinned stays on the question");
+if (entries.length !== 4) { failed = true; console.log("FAIL entries", entries); }
 server.kill();
 process.exit(failed ? 1 : 0);
