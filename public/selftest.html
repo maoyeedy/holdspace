@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Self-test</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { overflow: auto; }
+  .screen { height: auto; min-height: 100vh; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.6em 2em; font-size: 1.4vw; margin: 0; }
+  dt { color: var(--soft); }
+  dd { margin: 0; font-weight: 700; }
+  pre { font-size: 1vw; color: var(--soft); max-height: 20vh; overflow: auto; margin: 0; }
+</style>
+</head>
+<body>
+<main class="screen">
+  <p class="kicker">booth-feedback</p>
+  <h1>Self-test</h1>
+  <dl>
+    <dt>browser</dt><dd id="ua"></dd>
+    <dt>speech API</dt><dd id="api"></dd>
+    <dt>on-device model</dt><dd id="model"></dd>
+    <dt>mode</dt><dd id="mode"></dd>
+    <dt>mic</dt><dd id="mic">idle</dd>
+    <dt>release -> text final</dt><dd id="lag">-</dd>
+  </dl>
+  <button id="setup-btn" type="button" hidden>Download the speech model</button>
+  <div class="bar"><span id="said"></span> <span id="live"></span></div>
+  <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
+  <pre id="log"></pre>
+  <p class="hint"><a href="/">back to the booth</a></p>
+</main>
+<script type="module">
+import { createTalker, installLocal, localStatus, supported } from "./speech.js";
+const $ = (id) => document.getElementById(id);
+const log = (m) => { $("log").textContent = new Date().toLocaleTimeString() + "  " + m + "\n" + $("log").textContent; };
+const cfg = await (await fetch("/api/config")).json();
+$("ua").textContent = navigator.userAgent;
+$("api").textContent = supported ? "yes" : "NO -- use Firefox 160+ or Google Chrome";
+const status = await localStatus(cfg.lang);
+$("model").textContent = cfg.lang + ": " + status;
+$("mode").textContent = status === "available" ? "on this laptop" : "cloud (audio goes to the browser vendor)";
+if (status === "downloadable" || status === "downloading") {
+  $("setup-btn").hidden = false;
+  $("setup-btn").onclick = async () => { log("installing..."); log("install -> " + await installLocal(cfg.lang)); location.reload(); };
+}
+let releasedAt = 0;
+const talker = supported && createTalker({
+  lang: cfg.lang,
+  local: status === "available",
+  hints: cfg.games.flatMap((g) => g.hints),
+  onText(said, live) { $("said").textContent = said; $("live").textContent = live; },
+  onState(s, d) {
+    $("mic").textContent = s + (d ? " (" + d + ")" : "");
+    log("state " + s + (d ? " " + d : ""));
+    if (s === "idle" && releasedAt) { $("lag").textContent = (performance.now() - releasedAt).toFixed(0) + " ms"; releasedAt = 0; }
+  },
+});
+addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) talker.hold(); }
+  if (e.key === "Escape") talker.clear();
+});
+addEventListener("keyup", (e) => {
+  if (e.code === "Space") { releasedAt = performance.now(); talker.release(); }
+});
+</script>
+</body>
+</html>

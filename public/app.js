@@ -1,0 +1,186 @@
+import { createTalker, installLocal, localStatus, supported } from "./speech.js";
+
+const IDLE_MS = 60_000; // a forgotten draft is saved (marked unsent) and the stand resets
+const SENT_MS = 2_500;
+
+const $ = (id) => document.getElementById(id);
+const cfg = await (await fetch("/api/config")).json();
+let game = null;
+let idleTimer = 0;
+let talker = null;
+
+$("title").textContent = cfg.title;
+
+function show(id) {
+  for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
+  document.body.dataset.screen = id;
+}
+
+function setAccent(color) {
+  document.documentElement.style.setProperty("--accent", color ?? "#2b3a2c");
+}
+
+function renderGames() {
+  $("games").replaceChildren(
+    ...cfg.games.map((g, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "card";
+      b.style.setProperty("--c", g.color);
+      b.innerHTML = `<kbd></kbd><span></span>`;
+      b.querySelector("kbd").textContent = String(i + 1);
+      b.querySelector("span").textContent = g.name;
+      b.onclick = () => ask(g);
+      return b;
+    }),
+  );
+}
+
+function home() {
+  talker?.clear();
+  game = null;
+  setAccent(null);
+  if (cfg.games.length === 1) return ask(cfg.games[0]);
+  if (cfg.games.length === 0) return ask(null);
+  show("pick");
+}
+
+function ask(g) {
+  game = g;
+  setAccent(g?.color);
+  $("game-name").textContent = g ? g.name : cfg.title;
+  $("question").textContent = g ? g.question : cfg.question;
+  $("back").hidden = cfg.games.length < 2;
+  $("error").hidden = true;
+  talker?.clear();
+  render("", "");
+  show("ask");
+}
+
+function render(said, live) {
+  $("said").textContent = said;
+  $("live").textContent = live ? (said ? " " : "") + live : "";
+  const has = Boolean(said || live);
+  $("placeholder").hidden = has;
+  document.body.classList.toggle("has-text", has);
+  poke();
+}
+
+function poke() {
+  clearTimeout(idleTimer);
+  if (document.body.dataset.screen !== "ask") return;
+  idleTimer = setTimeout(async () => {
+    if (talker?.busy()) return poke();
+    const text = talker?.text() ?? "";
+    if (text) await save(text, true);
+    home();
+  }, IDLE_MS);
+}
+
+async function save(text, unsent = false) {
+  const res = await fetch("/api/feedback", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ game: game?.id ?? null, text, unsent }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
+}
+
+async function send() {
+  if (!talker || talker.holding()) return;
+  await talker.settled(); // let the last words land
+  const text = talker?.text().trim() ?? "";
+  if (!text) {
+    $("bar").classList.remove("nudge");
+    void $("bar").offsetWidth;
+    $("bar").classList.add("nudge");
+    return;
+  }
+  try {
+    await save(text);
+  } catch (err) {
+    showError(`Could not save (${err.message}). Please tell the person at the booth.`);
+    return;
+  }
+  show("sent");
+  talker.clear();
+  setTimeout(home, SENT_MS);
+}
+
+function showError(msg) {
+  $("error").textContent = msg;
+  $("error").hidden = false;
+}
+
+const ERRORS = {
+  "not-allowed": "The microphone is blocked. Please tell the person at the booth.",
+  "audio-capture": "No microphone found. Please tell the person at the booth.",
+  network: "Speech service unreachable. You can still type.",
+  "language-not-supported": "Speech model missing. Please tell the person at the booth.",
+};
+
+async function boot() {
+  if (!supported) {
+    $("setup-msg").textContent = "This browser has no speech recognition. Use Firefox 160+ or Google Chrome.";
+    $("setup-btn").hidden = true;
+    return show("setup");
+  }
+  const status = await localStatus(cfg.lang);
+  if (status === "downloadable" || status === "downloading") {
+    $("setup-msg").textContent = `The ${cfg.lang} speech model is not on this laptop yet.`;
+    $("setup-btn").onclick = async () => {
+      $("setup-msg").textContent = "Downloading... keep this tab open.";
+      const ok = await installLocal(cfg.lang);
+      if (ok) location.reload();
+      else $("setup-msg").textContent = "Download failed. Check the network and try again.";
+    };
+    return show("setup");
+  }
+  talker = createTalker({
+    lang: cfg.lang,
+    local: status === "available",
+    hints: cfg.games.flatMap((g) => g.hints),
+    onText: render,
+    onState(state, detail) {
+      document.body.dataset.mic = state;
+      if (state === "error") showError(ERRORS[detail] ?? `Speech error: ${detail}`);
+    },
+  });
+  renderGames();
+  home();
+}
+
+$("back").onclick = home;
+
+addEventListener("keydown", (e) => {
+  const screen = document.body.dataset.screen;
+  if (screen === "pick") {
+    const g = cfg.games[Number(e.key) - 1];
+    if (g) ask(g);
+    return;
+  }
+  if (screen !== "ask") return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat) talker.hold();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    send();
+  } else if (e.key === "Escape") {
+    if (talker.text()) {
+      talker.clear();
+      $("error").hidden = true;
+    } else home();
+  }
+});
+
+addEventListener("keyup", (e) => {
+  if (e.code === "Space" && document.body.dataset.screen === "ask") {
+    e.preventDefault();
+    talker.release();
+  }
+});
+
+addEventListener("blur", () => talker?.release());
+
+boot();

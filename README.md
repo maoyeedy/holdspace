@@ -1,0 +1,47 @@
+# booth-feedback
+
+A walk-up feedback stand for playtests and demo days. A visitor picks the game they played, holds SPACE and talks, sees their words live, and presses ENTER. Each entry is one line in `data/<event>.jsonl` with a timestamp.
+
+Voice becomes text in the browser (Web Speech API). With Firefox 160+ that runs on the laptop; no audio is stored anywhere.
+
+## Configure
+
+Edit `booth.toml`: one `[[game]]` per game. No games -> one general question. One game -> no picker.
+
+## Run (Arch Linux)
+
+```sh
+bun install
+bun start                 # http://localhost:8787 ; PORT=... to change
+```
+
+Before the event, in a normal Firefox window:
+
+1. Open http://localhost:8787/selftest.html.
+2. Click "Download the speech model" if shown; allow the microphone and tick "Remember".
+3. Hold SPACE, talk, pause, keep talking. Check the live text and the "release -> text final" time.
+4. If Firefox struggles, repeat in Google Chrome (not Chromium: no speech keys).
+
+At the booth: `firefox --kiosk http://localhost:8787` (Alt+F4 exits).
+
+## Keys
+
+| screen | key | does |
+|---|---|---|
+| pick | 1, 2, ... or tap | choose a game |
+| ask | hold SPACE | talk; holding again adds more |
+| ask | ENTER | send |
+| ask | ESC | clear; again: back to the picker |
+
+A draft left for 60 s is saved with `unsent: true` and the stand resets.
+
+## Results
+
+http://localhost:8787/results.html lists entries; `/api/export.csv` downloads them.
+
+## Develop
+
+```sh
+bun test
+bunx tsc --noEmit
+```

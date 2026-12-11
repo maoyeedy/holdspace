@@ -1,0 +1,21 @@
+# One booth, one file. Each [[game]] is one instance on the start screen.
+# No [[game]] at all -> the start screen is skipped and only `question` is asked.
+
+title = "Demo Day"
+event = "2026-12-11-demo-day"   # entries go to data/<event>.jsonl
+question = "Anything on your mind? Say it."
+lang = "en-US"
+
+[[game]]
+id = "common-seal"
+name = "A Common Seal"
+question = "What did you try to make the seal do?"
+color = "#4f7d4b"
+hints = ["seal", "poster"]
+
+[[game]]
+id = "suspense"
+name = "Suspense"
+question = "What did you try, or expect, that didn't happen?"
+color = "#d9534a"
+hints = ["VR", "Quest", "storm"]

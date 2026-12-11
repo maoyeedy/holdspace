@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Results</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { overflow: auto; }
+  .screen { height: auto; justify-content: flex-start; }
+  table { border-collapse: collapse; font-size: 1.1vw; }
+  td, th { text-align: left; padding: 0.5em 1em 0.5em 0; vertical-align: top; border-bottom: 1px solid #0001; }
+  td.t { font-size: 1.3vw; font-weight: 600; }
+  .unsent { color: var(--soft); font-style: italic; }
+</style>
+</head>
+<body>
+<main class="screen">
+  <p class="kicker">booth-feedback</p>
+  <h1 id="h">Results</h1>
+  <p class="hint"><a href="/api/export.csv">download CSV</a> -- unsent drafts are in italics (timed out before ENTER)</p>
+  <table><thead><tr><th>time</th><th>game</th><th>said</th></tr></thead><tbody id="rows"></tbody></table>
+</main>
+<script type="module">
+const entries = (await (await fetch("/api/entries")).json()).reverse();
+document.getElementById("h").textContent = entries.length + " entries";
+document.getElementById("rows").replaceChildren(...entries.map((e) => {
+  const tr = document.createElement("tr");
+  if (e.unsent) tr.className = "unsent";
+  for (const [v, cls] of [[new Date(e.ts).toLocaleTimeString(), ""], [e.game ?? "-", ""], [e.text, "t"]]) {
+    const td = document.createElement("td");
+    td.textContent = v;
+    if (cls) td.className = cls;
+    tr.append(td);
+  }
+  return tr;
+}));
+</script>
+</body>
+</html>
