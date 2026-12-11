@@ -49,8 +49,12 @@ export async function pickedMicTrack() {
 
 const join = (...parts) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
 
+/** @typedef {{ warm?: boolean, continuous?: boolean, interim?: boolean, local?: boolean, phrases?: boolean }} TalkerOpts */
+
+/** @param {{ lang: string, local: boolean, hints?: string[], onText: Function, onState: Function, debug?: Function | null, opts?: TalkerOpts, track?: MediaStreamTrack | null }} args */
 export function createTalker({ lang, local, hints = [], onText, onState, debug = null, opts = {}, track = null }) {
   const warm = local && opts.warm !== false;
+  /** @type {SpeechRecognition | null} */
   let rec = null;
   let open = false; // warm: session wanted while the question is on screen
   let holding = false;

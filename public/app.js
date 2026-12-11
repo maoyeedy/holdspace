@@ -20,7 +20,7 @@ const PLACEHOLDER = "anything goes -- a wish, a gripe, a weird idea";
 $("title").textContent = cfg.title;
 
 function show(id) {
-  for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
+  for (const s of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".screen"))) s.hidden = s.id !== id;
   document.body.dataset.screen = id;
 }
 

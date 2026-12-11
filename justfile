@@ -16,9 +16,9 @@ run *booth:
 test:
     bun test
 
-# Type-check src/ (public/ is plain JS)
+# Type-check src/ (TypeScript) and public/ (JavaScript, checkJs with JSDoc types)
 check:
-    bunx tsc --noEmit
+    bunx tsc --noEmit && bunx tsc -p public
 
 # Kiosk flow with a fake recognizer in installed browsers: chrome | firefox | (both)
 [positional-arguments]
