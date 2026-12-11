@@ -7,12 +7,11 @@
     "test": "bun test",
     "check": "tsc --noEmit",
     "e2e": "bun scripts/e2e.ts",
-    "firefox-check": "bun scripts/firefox-check.ts"
+    "speech-check": "bun scripts/speech-check.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "latest",
-    "playwright": "latest",
     "puppeteer-core": "latest"
   }
 }

@@ -1,23 +1,29 @@
 // End-to-end check of the kiosk flow with a fake SpeechRecognition (no mic needed).
-// bun run e2e  -- starts its own server on a temp data dir, drives Google Chrome via Playwright.
-import { chromium } from "playwright";
+// bun run e2e [chrome|firefox]  -- starts its own server on a temp data dir and drives the installed
+// browser(s) through puppeteer-core; no argument runs both.
+import puppeteer from "puppeteer-core";
+import { launchBrowser, type Which } from "./browsers";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const browsers: Which[] = Bun.argv[2] ? [Bun.argv[2] as Which] : ["chrome", "firefox"];
 const PORT = "8799";
+const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal" };
+let failed = false;
+const sleep = (ms: number) => Bun.sleep(ms);
+for (const which of browsers) {
+console.log("--", which);
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
-await Bun.sleep(800);
-const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal" };
+await sleep(800);
 const pinnedOk: string[] = [];
-let failed = false;
 for (const mode of ["warm", "growing", "cloud", "pinned", "click"] as const) {
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await launchBrowser(puppeteer, which);
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("pageerror", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("console", m.text()));
-await page.addInitScript((mode) => {
+await page.evaluateOnNewDocument((mode) => {
   const R = (t, f) => Object.assign([{ transcript: t }], { isFinal: f });
   class Warm {
     // one long session: chatter before the key, words while held, chatter after
@@ -52,32 +58,32 @@ await page.addInitScript((mode) => {
 if (mode === "click") {
   // mouse/touchpad only: click a card, press and hold the on-screen SPACE key, click ENTER
   await page.goto(`http://localhost:${PORT}/`);
-  await page.waitForTimeout(300);
-  await page.click(".card >> nth=0");
-  await page.waitForTimeout(300);
-  const box = (await page.locator("#k-talk").boundingBox())!;
+  await sleep(300);
+  await page.click(".card");
+  await sleep(300);
+  const box = (await (await page.$("#k-talk"))!.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(300);
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/holding.png" });
+  await sleep(300);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/holding-${which}.png` });
   await page.mouse.move(box.x + box.width + 200, box.y - 100); // drift off the key while holding
   await page.mouse.up();
-  await page.waitForTimeout(200);
+  await sleep(200);
   await page.click("#k-send");
-  await page.waitForTimeout(400);
+  await sleep(400);
   await browser.close();
   continue;
 }
 if (mode === "pinned") {
   // pinned by index: no picker, no thanks screen; two sends in a row stay on the question
   await page.goto(`http://localhost:${PORT}/?game=2`);
-  await page.waitForTimeout(300);
+  await sleep(300);
   for (let i = 0; i < 2; i++) {
     await page.keyboard.down("Space");
-    await page.waitForTimeout(300);
+    await sleep(300);
     await page.keyboard.up("Space");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(400);
+    await sleep(400);
     pinnedOk.push(await page.evaluate(() => document.body.dataset.screen + "|" + document.getElementById("placeholder")!.textContent));
   }
   await browser.close();
@@ -86,31 +92,31 @@ if (mode === "pinned") {
 if (mode === "growing") {
   // speak, release, think, speak again, ENTER at release: no word lost, none repeated
   await page.goto(`http://localhost:${PORT}/`);
-  await page.waitForTimeout(200);
+  await sleep(200);
   await page.keyboard.press("1");
-  await page.waitForTimeout(300);
+  await sleep(300);
   for (const said of ["first thought", "second thought"]) {
     await page.keyboard.down("Space");
-    await page.waitForTimeout(100);
+    await sleep(100);
     await page.evaluate((t) => (window as any).__rec.speak(t), said);
-    await page.waitForTimeout(200);
+    await sleep(200);
     await page.keyboard.up("Space");
-    if (said === "first thought") await page.waitForTimeout(1500);
+    if (said === "first thought") await sleep(1500);
   }
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(1500);
+  await sleep(1500);
   await browser.close();
   continue;
 }
 await page.goto(`http://localhost:${PORT}/`);
-await page.waitForTimeout(200);
+await sleep(200);
 await page.keyboard.press(mode === "warm" ? "1" : "2");
-await page.waitForTimeout(300);
+await sleep(300);
 await page.keyboard.down("Space");
-await page.waitForTimeout(500);
+await sleep(500);
 await page.keyboard.up("Space");
 await page.keyboard.press("Enter"); // pressed immediately: must wait for the tail
-await page.waitForTimeout(2500);
+await sleep(2500);
 await browser.close();
 }
 const entries = (await Bun.file(join(dataDir, "2026-12-11-demo-day.jsonl")).text().catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l).text);
@@ -124,4 +130,6 @@ if (!pinnedOk.every((p) => p === pinnedWant) || pinnedOk.length !== 2) { failed 
 else console.log("ok   pinned stays on the question");
 if (entries.length !== 6) { failed = true; console.log("FAIL entries", entries); }
 server.kill();
+await server.exited;
+}
 process.exit(failed ? 1 : 0);

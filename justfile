@@ -1,0 +1,30 @@
+# Tasks for booth-feedback. Scripts live in scripts/, named after their recipe.
+# Names are <subject>-<verb>; run `just` to list them.
+set shell := ["bash", "-cu"]
+
+[private]
+default:
+    @just --list
+
+# Booth server on http://localhost:8787 (Ctrl+C stops it)
+[no-exit-message]
+run:
+    bun src/server.ts
+
+# Unit tests for src/lib.ts rules
+test:
+    bun test
+
+# Type-check src/ (public/ is plain JS)
+check:
+    bunx tsc --noEmit
+
+# Kiosk flow with a fake recognizer in installed browsers: chrome | firefox | (both)
+[positional-arguments]
+e2e *args:
+    bun scripts/e2e.ts "$@"
+
+# Real recognition of public/sample.wav: firefox (on-device) | chrome (sends it to Google)
+[positional-arguments]
+speech-check browser:
+    bun scripts/speech-check.ts "$@"
