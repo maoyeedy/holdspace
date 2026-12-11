@@ -1,0 +1,24 @@
+# Publishing (deferred)
+
+Goal: public GitHub repo, and `bunx booth-feedback <folder>` from npm for anyone. Nothing is published yet; the repo is private.
+
+## State (checked 2026-12-11, commit 217f697)
+
+- npm name `booth-feedback` is free (registry 404).
+- `package.json` still has `"private": true` (npm refuses to publish). `bin` is `src/server.ts`: Bun-only (shebang, `Bun.serve`, `Bun.TOML`), so `npx`/Node cannot run it.
+- `bun pm pack --dry-run`: 17 files, 0.27 MB, fonts and `public/sample.wav` included. Also ships `public/tsconfig.json` and `public/web-speech.d.ts` (harmless, could be excluded).
+- `bunx` was verified only from a local tarball on Windows.
+- README promises `bunx booth-feedback <folder>`, which fails for anyone else until published.
+- No license file (`public/fonts/OFL.txt` covers only the font).
+- `git log --all -p` has no line matching api key / secret / password / token.
+
+## Unverified
+
+- Registry `bunx` install on macOS and Linux.
+- Real-mic quality in Firefox at an actual event (see CLAUDE.md).
+
+## Steps
+
+1. Add a LICENSE, drop `private`, set the version.
+2. `bun pm pack`, install the tarball in a temp project, run `bunx booth-feedback`.
+3. Make the GitHub repo public, `npm publish` (both off-machine: owner confirms).
