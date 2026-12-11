@@ -13,17 +13,16 @@ const booth = resolveBooth(arg, isDir, { example: join(ROOT, "booth.example.toml
 booth.config = normalize(booth.config);
 const configFile = Bun.file(booth.config);
 if (!(await configFile.exists())) {
-  // A new event folder gets the example to edit; a missing .toml file is a typo.
+  // A new event folder gets the example and starts right away; a missing .toml file is a typo.
   if (!isDir) {
     console.error(`no booth config at ${booth.config}`);
     process.exit(1);
   }
   await mkdir(arg!, { recursive: true });
   await copyFile(join(ROOT, "booth.example.toml"), booth.config);
-  console.log(`created ${booth.config}\nedit it (event, games), then run again with the same folder`);
-  process.exit(0);
+  console.log(`created ${booth.config} from the example (edit it and restart to change games)\n`);
 }
-const cfg = parseConfig(await configFile.text());
+const cfg = parseConfig(await Bun.file(booth.config).text()); // fresh handle: the file may have just been copied
 const dataDir = booth.dataDir;
 const dataFile = join(dataDir, `${cfg.event}.jsonl`);
 await mkdir(dataDir, { recursive: true });
@@ -67,7 +66,7 @@ const server = Bun.serve({
 });
 
 // Startup banner: booth first, aligned values; per-game links in their own block (only with a picker).
-if (booth.demo) console.log("DEMO: example config, entries go to a temp folder. Real event: pass a folder (new ones get a booth.toml to edit)\n");
+if (booth.demo) console.log("DEMO: feedback is NOT kept (temp folder). Real event: bun start <folder>\n");
 console.log(`booth:    ${server.url}`);
 console.log(`selftest: ${server.url}selftest.html`);
 console.log(`results:  ${server.url}results.html`);

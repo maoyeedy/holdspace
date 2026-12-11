@@ -9,10 +9,10 @@ Voice becomes text in the browser (Web Speech API). With Firefox 160+ that runs 
 One folder per event holds its `booth.toml` and the feedback collected there; nothing is saved inside this repo, so cleaning or re-cloning it loses nothing.
 
 ```sh
-bun start ~/booths/demo-day     # new folder: creates booth.toml from booth.example.toml, then exits
-# edit ~/booths/demo-day/booth.toml: one [[game]] per game. No games -> one general question. One game -> no picker.
-bun start ~/booths/demo-day     # runs the booth; entries go to ~/booths/demo-day/<event>.jsonl
+bun start ~/booths/demo-day     # runs the booth; a new folder first gets booth.toml from booth.example.toml
 ```
+
+To change games, edit `~/booths/demo-day/booth.toml` and restart: one `[[game]]` per game; no games -> one general question; one game -> no picker. Entries go to `~/booths/demo-day/<event>.jsonl`; the startup lines say where.
 
 A path to a `.toml` file works too (entries go next to it). With no argument, `bun start` runs `booth.example.toml` as a demo and saves to a temp folder. `DATA_DIR=...` overrides where entries go.
 
