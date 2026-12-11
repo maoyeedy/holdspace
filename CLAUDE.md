@@ -63,16 +63,44 @@ What the visitor feels is decided here, not in the CSS. Each rule below fixed a 
 
 ## References
 
-- Firefox implementation notes: https://github.com/mozilla-firefox/firefox/blob/main/dom/media/docs/SpeechRecognition.md
-- MDN SpeechRecognition: https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
+Links were checked live on 2026-12-11. Prefer the engine's own sources over blog posts; for Firefox read the design notes first, then the code and its tests.
+
+### Firefox on-device recognition (the hard part)
+
+- Design notes: lifetimes, start sequence, prefs, testing: https://github.com/mozilla-firefox/firefox/blob/main/dom/media/docs/SpeechRecognition.md
+- Source, cross-referenced (fast symbol search, e.g. `SpeechRecognitionParent::ProcessAudioStreaming`): https://searchfox.org/mozilla-central/source/dom/media/webspeech/recognition
+- Same tree on GitHub, and its mochitests (real behaviour of `stop()`, endpointing, lifecycle): https://github.com/mozilla-firefox/firefox/tree/main/dom/media/webspeech/recognition/test
+- Open bugs, component Core :: Web Speech (check here before assuming a booth bug): https://bugzilla.mozilla.org/buglist.cgi?product=Core&component=Web%20Speech&resolution=---
+- On-device meta bug: https://bugzilla.mozilla.org/show_bug.cgi?id=1940906
+- Trailing word withheld until next word or end of stream (D324701, Bug 2069285): https://phabricator.services.mozilla.com/D324701
+- One final per utterance, interim commits in between: https://github.com/mozilla-firefox/firefox/commit/5a47dd23f8ec
+- Utterance ends when the decoder goes quiet: https://github.com/mozilla-firefox/firefox/commit/8a3a6fe4c524
+- Stray "I"/"Uh." after `stop()`, flush padded with silence (D349650, Bug 2072639): https://phabricator.services.mozilla.com/D349650
+- Logging: `MOZ_LOG=SpeechRecognitionParent:5,SpeechRecognitionBackend:5,SpeechRecognition:5` (from the design notes); how MOZ_LOG and `MOZ_LOG_FILE` work: https://firefox-source-docs.mozilla.org/xpcom/logging.html
+- `about:config` prefs named in the notes and patches: `media.webspeech.recognition.idle_shutdown_grace_ms` (process kept 5 s), `.install_on_start`, `.model-download.prompt.testing` (used by `firefox-check`), `.endpoint_no_commit_ms` (D324701).
+
+### Spec and API docs
+
+- Web Speech API spec (`stop()` = push-to-talk release): https://webaudio.github.io/web-speech-api/ -- repo https://github.com/webaudio/web-speech-api
+- Spec discussion and known gaps: https://github.com/WICG/speech-api/issues (continuous mode ending on silence: https://github.com/WICG/speech-api/issues/99)
+- MDN: `SpeechRecognition` https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition, `start()` (takes a `MediaStreamTrack`) https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start, `stop()` https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/stop, `processLocally` https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally, `available()` https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/available_static, `install()` https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/install_static, `SpeechRecognitionPhrase` https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognitionPhrase
+- MDN guide: https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API
 - MDN on-device example (`available`/`install`/`processLocally`/phrases): https://github.com/mdn/dom-examples/tree/main/web-speech-api/on-device-speech-color-changer
-- Chrome on-device Web Speech (Chrome 139+): https://groups.google.com/a/chromium.org/g/blink-dev/c/VNOok2dbmHM
-- Chrome continuous-mode ending on silence: https://github.com/WICG/speech-api/issues/99
-- Web Speech spec, `stop()` as the push-to-talk release: https://webaudio.github.io/web-speech-api/
-- Firefox withholds the trailing word until next word or end of stream (D324701, Bug 2069285): https://phabricator.services.mozilla.com/D324701
-- Firefox emits one final per utterance, interim commits in between: https://github.com/mozilla-firefox/firefox/commit/5a47dd23f8ec
-- Firefox ends an utterance when the decoder goes quiet: https://github.com/mozilla-firefox/firefox/commit/8a3a6fe4c524
-- Firefox stray "I"/"Uh." after `stop()`, flush padded with silence (D349650, Bug 2072639): https://phabricator.services.mozilla.com/D349650
-- On-device Web Speech meta bug: https://bugzilla.mozilla.org/show_bug.cgi?id=1940906
-- Same release-flush pattern elsewhere: await `onend` after `stop()` (https://github.com/razi2001/brief/commit/9297a9ef9e177a3795068d8a011b888dc20f080a), force end of turn on release (https://developers.deepgram.com/docs/flux/force-end-turn)
-- Onest font (OFL 1.1): https://github.com/googlefonts/onest
+- Cross-browser test results: https://wpt.fyi/results/speech-api -- support table: https://caniuse.com/speech-recognition
+
+### Chrome
+
+- On-device Web Speech (Chrome 139+): https://groups.google.com/a/chromium.org/g/blink-dev/c/VNOok2dbmHM -- status: https://chromestatus.com/feature/6090916291674112
+- Implementation: https://source.chromium.org/chromium/chromium/src/+/main:content/browser/speech/
+
+### Push-to-talk practice elsewhere
+
+- Await `onend` after `stop()` before sending: https://github.com/razi2001/brief/commit/9297a9ef9e177a3795068d8a011b888dc20f080a
+- Release as an explicit end of turn: https://developers.deepgram.com/docs/flux/force-end-turn
+
+### Tooling
+
+- Bun server (`Bun.serve`): https://bun.sh/docs/api/http -- `bun test`: https://bun.sh/docs/cli/test -- `Bun.TOML` (booth.toml): https://bun.sh/docs/runtime/toml
+- Playwright launch options (`channel: "chrome"`, used by e2e): https://playwright.dev/docs/api/class-browsertype#browser-type-launch
+- Puppeteer over WebDriver BiDi (Firefox, used by firefox-check): https://pptr.dev/webdriver-bidi
+- Onest font (OFL 1.1), Google Fonts source: https://github.com/google/fonts/tree/main/ofl/onest
