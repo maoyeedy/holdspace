@@ -79,7 +79,8 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     r.continuous = opts.continuous ?? true;
     r.interimResults = opts.interim ?? true;
     if (local && opts.local !== false) r.processLocally = true;
-    if (opts.phrases !== false && hints.length && typeof SpeechRecognitionPhrase === "function") {
+    // Phrases only on-device: Chrome's cloud recognizer fails the session with phrases-not-supported.
+    if (local && opts.phrases !== false && hints.length && typeof SpeechRecognitionPhrase === "function") {
       try {
         r.phrases = hints.map((h) => new SpeechRecognitionPhrase(h, 3.0));
       } catch {}

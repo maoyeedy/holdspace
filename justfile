@@ -29,3 +29,8 @@ e2e *args:
 [positional-arguments]
 speech-check browser:
     bun scripts/speech-check.ts "$@"
+
+# Real push-to-talk on the kiosk with scripted clips: firefox (on-device) | chrome (sends to Google)
+[positional-arguments]
+ptt-check browser:
+    bun scripts/ptt-check.ts "$@"

@@ -9,6 +9,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - `src/server.ts` -- Bun server on `localhost`; appends to `<event>.jsonl` next to the config (`resolveBooth` in `lib.ts`; `DATA_DIR` overrides). Feedback never lives in the repo. Also the package `bin`, so `bunx booth-feedback <folder>` works (verified from a packed tarball; not published). Serves `public/` fresh from disk, so front-end edits need only a reload.
 - `public/speech.js` -- all Web Speech handling (the hard part); `app.js` the kiosk, `selftest.html` the per-machine check with an event log and URL flags, `results.html` the reader.
 - `scripts/speech-check.ts` -- real recognition of `public/sample.wav` in the installed Firefox (on-device) or Google Chrome (cloud unless its local pack is installed).
+- `scripts/ptt-check.ts` -- real push-to-talk on the kiosk in the installed Firefox/Chrome: fake mic (Web Audio through the `booth.mic` hook), scripted SPACE holds around `scripts/clips/*.wav` (made by `scripts/clips.ps1`), rule words checked exactly, word accuracy loosely.
 - `scripts/browsers.ts` -- launches the installed Firefox/Chrome through puppeteer-core for both scripts. Playwright's own Firefox 162 reports on-device `unavailable` (no model), so it is not used.
 - `public/fonts/` -- Onest, the booth's font (decided; use it for every page and new UI without asking): self-hosted variable woff2 (latin, latin-ext) plus `OFL.txt`, no runtime fetch, works offline.
 - `scripts/e2e.ts` -- the whole kiosk flow with a fake `SpeechRecognition`, in the installed Chrome and Firefox.
@@ -21,6 +22,7 @@ Tasks run through `just` (`just --list`). Both browser recipes drive the install
 
 - Firefox (160+) recognition is on-device only. On-device keeps a **warm** session open while a question is on screen (no start latency at key-down); the push-to-talk rules below say what SPACE does to it. Measured on Firefox 162 / Windows with `just speech-check firefox`: a fresh session with audio from t=0 still got every word, so init loss was NOT the cause of the first failed mic test.
 - The first real-mic failure (session opened, ended after 3 s, no results, no error) is unexplained; suspects are the input device and level. The self-test's mic picker and meter exist for that: the picked device is stored in `localStorage` (`booth.mic`) and passed to `start(track)` on both pages.
+- `phrases` are set only on-device: Chrome's cloud recognizer fails every session with `phrases-not-supported` (found by `ptt-check chrome`, 2026-12-11).
 - Cloud recognition (Chrome without a local pack) uses one session per hold, so audio leaves the laptop only while the key is down. Chrome ends sessions on silence on its own; `onend` restarts while held.
 - `processLocally = true` whenever `SpeechRecognition.available({langs, processLocally: true})` says `available`; `install()` needs a user gesture (setup screen button).
 - Recognition needs a secure context; `http://localhost` is one, so the server binds `localhost` only.
@@ -53,7 +55,7 @@ What the visitor feels is decided here, not in the CSS. Each rule below fixed a 
 - `selftest.html` step 2 feeds `public/sample.wav` (Windows SAPI voice, 16 kHz mono) into `start(track)` and scores the words: it separates model problems from mic problems. Headless Google Chrome recognised it word for word via cloud.
 - `just speech-check firefox|chrome` drives the installed browser (puppeteer-core; Firefox over WebDriver BiDi, throwaway profile, model download prompt bypassed by a test pref) through self-test step 2 and fails under 70% of words. 2026-12-11: both 100%; Firefox appended a stray "yeah".
 - e2e fakes: `Warm` (separate finals, chatter around the hold), `Growing` (Firefox shape: one growing non-final result, last word withheld until `stop()`; driven by `window.__rec.speak()`), `Cloud`. A new speech bug gets a fake that reproduces it, failing on the old code first.
-- `speech-check` only scores one clip in one session: it cannot catch push-to-talk timing bugs. Those need a manual voice test in Firefox.
+- `speech-check` only scores one clip in one session. `ptt-check` drives the real kiosk push-to-talk path and caught the Chrome phrases bug, but the pre-fix `speech.js` (53c3500, repeat and clipped-word bugs) also passes it, with or without a noise bed: synthetic clips do not reproduce those voice bugs. Push-to-talk timing still needs a manual voice test in Firefox.
 - Speech can't be unit-tested without a mic: change `speech.js` -> run `bun run e2e`, then the self-test page by voice in both browsers.
 - `scripts/e2e.ts` reads `2026-12-11-demo-day.jsonl` in its temp dir: update the name if `event` in `booth.example.toml` changes.
 
