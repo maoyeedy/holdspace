@@ -10,7 +10,10 @@
 //   seconds of speech (dom/media/docs/SpeechRecognition.md in the Firefox tree).
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const TAIL_MS = 900; // words still being finalised after the key goes up
+// After the key goes up the on-device model is often still catching up (Firefox runs on CPU):
+// keep capturing until no new text for TAIL_QUIET_MS, but never longer than TAIL_MAX_MS.
+const TAIL_QUIET_MS = 1200;
+const TAIL_MAX_MS = 4000;
 
 export const supported = Boolean(SR);
 
@@ -53,6 +56,11 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   let holding = false;
   let capturing = false; // results are being kept (holding, plus the tail after release)
   let tailTimer = 0;
+  let tailEnd = 0; // time the tail must end by
+  const armTail = () => {
+    clearTimeout(tailTimer);
+    tailTimer = setTimeout(endCapture, Math.max(0, Math.min(TAIL_QUIET_MS, tailEnd - Date.now())));
+  };
   let committed = "";
   let from = 0; // first result index of the current capture
   let skip = 0; // words at the start of results[from..] already used by an earlier capture
@@ -93,7 +101,10 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     r.onstart = () => onState(warm && !holding ? "ready" : "listening");
     r.onresult = (e) => {
       results = Array.from(e.results, (x) => [x[0].transcript, x.isFinal]);
-      if (capturing) emit();
+      if (capturing) {
+        emit();
+        if (!holding) armTail(); // still arriving: wait for it to go quiet
+      }
     };
     r.onerror = (e) => {
       if (e.error !== "no-speech" && e.error !== "aborted") onState("error", e.error);
@@ -171,7 +182,8 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       holding = false;
       if (warm) {
         onState("ready");
-        tailTimer = setTimeout(endCapture, TAIL_MS);
+        tailEnd = Date.now() + TAIL_MAX_MS;
+        armTail();
       } else {
         onState("finishing");
         rec?.stop(); // onend commits the last words
@@ -191,7 +203,7 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       settle();
     },
     /** resolves once the last words are in (or after maxMs) */
-    settled(maxMs = 1500) {
+    settled(maxMs = TAIL_MAX_MS + 500) {
       if (!capturing && (warm || !rec)) return Promise.resolve();
       return new Promise((r) => {
         waiters.push(r);

@@ -9,7 +9,7 @@ const PORT = "8799";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await Bun.sleep(800);
-const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal" };
+const want = { warm: "make it swim backwards", growing: "first thought lands late second thought also late", cloud: "let me ride the coaster", click: "tap tap seal" };
 const pinnedOk: string[] = [];
 let failed = false;
 for (const mode of ["warm", "growing", "cloud", "pinned", "click"] as const) {
@@ -29,7 +29,7 @@ await page.addInitScript((mode) => {
       push("make it", true, 450);
       push("swim backwards", true, 700);     // released at 800, within tail
       push("I", true, 1000);                 // stray, within tail
-      push("bystander noise", true, 2200);   // after tail
+      push("bystander noise", true, 3500);   // after the tail goes quiet (1.2 s after the stray "I")
     }
     stop() { this.abort(); } abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
@@ -39,7 +39,9 @@ await page.addInitScript((mode) => {
     start() { this.onstart?.(); this._t = [];
       const say = (t, at) => this._t.push(setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R(t, false)] }), at));
       say("first thought", 400);                         // hold 300..600
-      say("first thought second thought", 2200);         // hold 2000..2400, after the 900 ms tail
+      say("first thought lands late", 1700);             // CPU model still catching up, 1.1 s after release
+      say("first thought lands late second thought", 3500); // hold 3300..3700, after the tail
+      say("first thought lands late second thought also late", 4800); // ENTER already pressed at release
     }
     stop() { this.abort(); } abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
@@ -90,14 +92,14 @@ if (mode === "growing") {
   await page.waitForTimeout(200);
   await page.keyboard.press("1");
   await page.waitForTimeout(300);
-  for (const [down, up] of [[300, 600], [2000, 2400]]) {
+  for (const [down, up] of [[300, 600], [3300, 3700]]) {
     await page.keyboard.down("Space");
     await page.waitForTimeout(up - down);
     await page.keyboard.up("Space");
-    await page.waitForTimeout(down === 300 ? 1400 : 0);
+    await page.waitForTimeout(down === 300 ? 2700 : 0);
   }
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(5000);
   await browser.close();
   continue;
 }
