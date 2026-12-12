@@ -36,3 +36,7 @@ speech-check:
 # Real on-device push-to-talk on the kiosk with scripted clips in the installed Google Chrome
 ptt-check:
     bun scripts/ptt-check.ts
+
+# Firefox on-device speech test page on http://localhost:8796 (?lang=ja-JP); dev only, open it in Firefox
+firefox-speech:
+    bun dev/firefox-speech/serve.ts
