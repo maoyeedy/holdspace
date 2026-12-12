@@ -17,7 +17,7 @@ Speech is recognised on the computer by Chrome's on-device model. No audio is st
 npx holdspace
 ```
 
-The setup page opens in Chrome. Name the event, add a card per game with its question, then **Open booth**. Changes save as you type; reload an open booth window to pick them up. No games -> one general question; one game -> no picker. Events live in your user config folder (`%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`), one folder each with its `booth.toml` and entries.
+The setup page opens in Chrome. Name the event, add a card per game with its question, then **Open booth**. Changes save as you type; an open booth window picks them up by itself once nobody is talking, and an answer started before a change is still kept. No games -> one general question; one game -> no picker. Events live in your user config folder (`%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`), one folder each with its `booth.toml` and entries.
 
 `npx holdspace <folder> --open` runs one event from a folder of your own instead (created from the example if new) and opens the booth in a Chrome incognito window; allow the microphone there.
 

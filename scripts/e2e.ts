@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const PORT = "8799";
-const want = { growing: "first thought second thought", flow: "let me ride the coaster", click: "tap tap seal", early: "ride the seal" };
+const want = { stale: "old card still counts", growing: "first thought second thought", flow: "let me ride the coaster", click: "tap tap seal", early: "ride the seal" };
 let failed = false;
 const sleep = (ms: number) => Bun.sleep(ms);
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
@@ -17,7 +17,7 @@ await sleep(800);
 const pinnedOk: string[] = [];
 let longOk = false;
 const only = Bun.env.E2E_MODES?.split(",");
-const all = ["growing", "flow", "pinned", "click", "long", "hidden", "setup", "early"] as const;
+const all = ["growing", "flow", "pinned", "click", "long", "hidden", "setup", "early", "stale"] as const;
 const modes = (only ? all.filter((m) => only.includes(m)) : all) as typeof all;
 const guards: Record<string, boolean> = {};
 for (const mode of modes) {
@@ -38,7 +38,7 @@ await page.evaluateOnNewDocument((mode) => {
   class Simple {
     static async available() { return "available"; }
     start() { this.onstart?.(); this._t = [setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R("let me ride", false)] }), 100)]; }
-    stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R(mode === "click" ? "tap tap seal" : "let me ride the coaster", true)] }); this.onend?.(); }, 50); }
+    stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R(mode === "click" ? "tap tap seal" : mode === "stale" ? "old card still counts" : "let me ride the coaster", true)] }); this.onend?.(); }, 50); }
     abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
   class Early {
@@ -85,6 +85,26 @@ if (mode === "setup") {
   await page.goto(`http://localhost:${PORT}/?game=2`);
   await sleep(300);
   guards.setup = await page.evaluate(() => document.body.dataset.screen === "setup" && document.getElementById("setup-msg")!.textContent !== "");
+  await browser.close();
+  continue;
+}
+if (mode === "stale") {
+  // the setup page removes the game a visitor is answering: the answer is still kept, and the
+  // kiosk then reloads to the new config once nobody is talking
+  await page.goto(`http://localhost:${PORT}/`);
+  await sleep(300);
+  await page.keyboard.press("1");
+  await sleep(300);
+  const api = (body: object) => fetch(`http://localhost:${PORT}/api/config`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const before = await (await fetch(`http://localhost:${PORT}/api/config`)).json();
+  await api({ title: before.title, question: before.question, games: [] });
+  await page.keyboard.down("Space");
+  await sleep(300);
+  await page.keyboard.up("Space");
+  await page.keyboard.press("Enter");
+  await sleep(8000); // past the kiosk's config check
+  guards["stale kiosk reloads"] = await page.evaluate(() => document.getElementById("question")!.textContent === "Anything on your mind? Say it.");
+  await api({ title: before.title, question: before.question, games: before.games });
   await browser.close();
   continue;
 }
@@ -141,7 +161,7 @@ if (mode === "long") {
     return keys.bottom <= innerHeight && keys.top >= bar.bottom - 1 && last.bottom <= bar.bottom + 1 && last.top >= bar.top;
   });
   await page.keyboard.up("Space");
-  await page.keyboard.press("Escape"); // not sent: entries stay at 6
+  await page.keyboard.press("Escape"); // not sent: entries stay at 7
   await sleep(300);
   await browser.close();
   continue;
@@ -213,7 +233,7 @@ if (!only) {
   else console.log("ok   pinned stays on the question");
   if (!longOk) { failed = true; console.log("FAIL long answer leaves the page"); }
   else console.log("ok   long answer stays on the page");
-  if (entries.length !== 6) { failed = true; console.log("FAIL entries", entries); }
+  if (entries.length !== 7) { failed = true; console.log("FAIL entries", entries); }
 }
 server.kill();
 await server.exited;

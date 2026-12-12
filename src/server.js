@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { spawn } from "node:child_process";
-import { appendFile, copyFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { appendFile, constants, copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
@@ -61,7 +61,7 @@ if (HOME) {
     // First run: the example event, so the booth works before anything is edited.
     const event = parseConfig(await readFile(EXAMPLE, "utf8")).event;
     await mkdir(join(HOME, event), { recursive: true });
-    await copyFile(EXAMPLE, join(HOME, event, "booth.toml"));
+    await copyFile(EXAMPLE, join(HOME, event, "booth.toml"), constants.COPYFILE_EXCL);
     events.push(event);
   }
   await switchTo(events.includes(state.current) ? state.current : events[0]);
@@ -75,7 +75,7 @@ if (HOME) {
       process.exit(1);
     }
     await mkdir(arg, { recursive: true });
-    await copyFile(EXAMPLE, config);
+    await copyFile(EXAMPLE, config, constants.COPYFILE_EXCL);
     console.log(`created ${config} from the example\n`);
   }
   await load(config);
@@ -83,9 +83,36 @@ if (HOME) {
 const port = Number(process.env.PORT ?? 8787);
 
 /** @returns {Promise<Entry[]>} */
-async function readEntries() {
-  const text = await readFile(live.dataFile, "utf8").catch(() => "");
+async function readEntries(dataFile = live.dataFile) {
+  const text = await readFile(dataFile, "utf8").catch(() => "");
   return text.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+}
+
+// Data safety: entries are only ever appended; config writes go through a temp file and a rename,
+// so a crash never leaves half a booth.toml; the config as it was before this run's first edit
+// stays in booth.toml.bak.
+const backedUp = new Set();
+/** @param {string} config @param {string} text */
+async function writeConfig(config, text) {
+  if (!backedUp.has(config)) {
+    await copyFile(config, config + ".bak");
+    backedUp.add(config);
+  }
+  await writeFile(config + ".tmp", text);
+  await rename(config + ".tmp", config);
+}
+
+/** Where an answer goes: the event the kiosk showed, even after the setup page switched away.
+ *  @param {unknown} event @returns {Promise<{ cfg: Config, dataFile: string }>} */
+async function eventFor(event) {
+  if (!HOME || event === live.cfg.event || typeof event !== "string") return live;
+  for (const d of await readdir(HOME, { withFileTypes: true }).catch(() => [])) {
+    if (!d.isDirectory()) continue;
+    const text = await readFile(join(HOME, d.name, "booth.toml"), "utf8").catch(() => null);
+    const cfg = text === null ? null : parseConfig(text);
+    if (cfg?.event === event) return { cfg, dataFile: join(HOME, d.name, `${cfg.event}.jsonl`) };
+  }
+  return live; // unknown event: keep the words in the live one rather than lose them
 }
 
 /** What the setup page shows: the live config, where it is, and the other events. */
@@ -129,9 +156,11 @@ const server = createServer(async (req, res) => {
         .end(toCsv(await readEntries()));
     }
     if (path === "/api/feedback" && method === "POST") {
-      const entry = toEntry(await readJson(req), live.cfg, new Date());
+      const body = await readJson(req);
+      const target = await eventFor(body?.event);
+      const entry = toEntry(body, target.cfg, new Date());
       if (typeof entry === "string") return json(400, { error: entry });
-      await appendFile(live.dataFile, JSON.stringify(entry) + "\n");
+      await appendFile(target.dataFile, JSON.stringify(entry) + "\n");
       return json(200, { ok: true });
     }
     if (path === "/api/setup") return json(200, await setupState());
@@ -139,8 +168,9 @@ const server = createServer(async (req, res) => {
       // The setup page edits title, question and games; the event name and language stay.
       const b = (await readJson(req)) ?? {};
       // A new game gets its id once, from its name; the id stays when the name changes (entries use it).
+      // Ids already in the entries stay taken, so a new game never inherits a removed game's answers.
       /** @type {string[]} */
-      const ids = (b.games ?? []).map((/** @type {any} */ g) => g.id).filter(Boolean);
+      const ids = [...(b.games ?? []).map((/** @type {any} */ g) => g.id).filter(Boolean), ...live.cfg.games.map((g) => g.id), ...(await readEntries()).map((e) => e.game ?? "")];
       const games = (b.games ?? []).map((/** @type {any} */ g) => {
         if (g.id) return g;
         const id = uniqueSlug(String(g.name ?? ""), ids, "game");
@@ -149,15 +179,16 @@ const server = createServer(async (req, res) => {
       });
       const text = toToml({ ...live.cfg, title: b.title, question: b.question, games });
       parseConfig(text); // throws on a bad game: nothing is written
-      await writeFile(live.config, text);
+      await writeConfig(live.config, text);
       await load(live.config);
       return json(200, await setupState());
     }
     if (path === "/api/events" && method === "POST" && HOME) {
       const title = String((await readJson(req))?.title ?? "").trim() || "New event";
-      const event = uniqueSlug(title, (await listEvents()).map((e) => e.event), "event");
-      await mkdir(join(HOME, event), { recursive: true });
-      await writeFile(join(HOME, event, "booth.toml"), toToml({ ...parseConfig(""), title, event, games: [] }));
+      const taken = (await readdir(HOME, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+      const event = uniqueSlug(title, taken, "event");
+      await mkdir(join(HOME, event));
+      await writeFile(join(HOME, event, "booth.toml"), toToml({ ...parseConfig(""), title, event, games: [] }), { flag: "wx" });
       await switchTo(event);
       return json(200, await setupState());
     }

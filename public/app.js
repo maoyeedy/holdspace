@@ -94,7 +94,9 @@ async function save(text, unsent = false) {
   const res = await fetch("/api/feedback", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ game: game?.id ?? null, text, unsent }),
+    // event and question: the server keeps the answer with what this kiosk showed, even if the
+    // setup page has changed the config since this page loaded
+    body: JSON.stringify({ event: cfg.event, game: game?.id ?? null, question: game ? game.question : cfg.question, text, unsent }),
   });
   if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
 }
@@ -254,5 +256,15 @@ addEventListener("blur", loseWindow);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) loseWindow();
 });
+
+// The setup page can change the config while this page is open: reload to it, but only when
+// nobody is mid-answer (no words on screen, key not held), so a visitor never loses a draft.
+const loaded = JSON.stringify(cfg);
+setInterval(async () => {
+  const now = await fetch("/api/config").then((r) => r.text(), () => null);
+  if (now === null || now === loaded) return;
+  if (document.body.classList.contains("holding") || talker?.text() || talker?.busy()) return;
+  location.reload();
+}, 5000);
 
 boot();

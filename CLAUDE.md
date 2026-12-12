@@ -30,6 +30,14 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - Change `speech.js` -> `just e2e` and `just ptt-check`, then a voice test on the kiosk: clips through a track do not reproduce every voice bug.
 - `scripts/e2e.ts` reads `2026-12-11-demo-day.jsonl`: update the name if `event` in `booth.example.toml` changes.
 
+## Data safety rules (feedback is the product; keep)
+
+- Entries are only appended (`<event>.jsonl`); nothing rewrites or deletes them.
+- A non-empty answer is never rejected for a stale config: the kiosk posts its `event` and `question`, the server appends to that event's file, and a removed game keeps its id and the question shown.
+- A kiosk reloads to a changed config only when nobody is mid-answer (no words, key not held).
+- Config writes go through `booth.toml.tmp` + rename; the first edit of a run copies the old file to `booth.toml.bak`. Example copies and new events never overwrite (`COPYFILE_EXCL`, `wx`).
+- A new game or event never reuses an id or folder name already used, including game ids found only in the entries.
+
 ## Push-to-talk rules (each fixed a real failure; keep)
 
 - One recognition session per hold: an open session hears talk before SPACE and puts it in the answer.

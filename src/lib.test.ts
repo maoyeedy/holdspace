@@ -4,12 +4,12 @@ import { type BoothPaths, dataHome, parseConfig, resolveBooth, toCsv, toEntry, t
 const cfg = parseConfig(await Bun.file(new URL("../booth.example.toml", import.meta.url)).text());
 const now = new Date("2026-12-11T13:00:00Z");
 
-test("an entry is stored only for a known game or none, with non-empty text", () => {
+test("every non-empty answer is stored, even for a game the config no longer has", () => {
   const cases: [unknown, string | object][] = [
     [{ game: "common-seal", text: "  make it  fly " }, { game: "common-seal", text: "make it fly", question: "What did you try to make the seal do?" }],
     [{ game: null, text: "cool booth" }, { game: null, text: "cool booth", question: cfg.question }],
     [{ game: "suspense", text: "x", unsent: true }, { game: "suspense", unsent: true }],
-    [{ game: "nope", text: "hi" }, 'unknown game "nope"'],
+    [{ game: "removed", text: "hi", question: "Old question?" }, { game: "removed", text: "hi", question: "Old question?" }],
     [{ game: "suspense", text: "   " }, "text is empty"],
     [null, "body must be an object"],
   ];
