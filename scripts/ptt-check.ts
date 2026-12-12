@@ -94,7 +94,13 @@ try {
     await page.keyboard.down("Space");
     await Bun.sleep(Number(Bun.env.PTT_LEAD ?? 300)); // key-down to first word
     const ms = await page.evaluate((k) => (window as any).__play(k), k);
-    await Bun.sleep(ms - 100); // release on the heels of the last word
+    const played = Date.now();
+    let first = -1;
+    while (Date.now() - played < ms - 100) {
+      if (first < 0 && (await bar()).length > before.length) first = Date.now() - played;
+      await Bun.sleep(20);
+    }
+    console.log(`hold ${k}: first text ${first} ms after the first word`); // release on the heels of the last word
     await page.keyboard.up("Space");
     const rel = Date.now();
     if (k === "b") { await page.keyboard.press("Enter"); break; }
