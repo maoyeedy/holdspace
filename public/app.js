@@ -148,28 +148,6 @@ const ERRORS = {
   "language-not-supported": "Speech model missing. Please tell the person at the booth.",
 };
 
-// The mic picked on the self-test (booth.mic) is fetched again when devices change or its track
-// ends. A hold in progress, or its last words still landing, keeps the old track and the next
-// session gets the new one; an idle warm session moves at once.
-let refreshing = false;
-async function refreshMic() {
-  if (!talker || refreshing) return;
-  refreshing = true;
-  try {
-    const fresh = await pickedMicTrack();
-    fresh?.addEventListener("ended", refreshMic);
-    if (talker.busy()) talker.mic(fresh);
-    else {
-      talker.close();
-      talker.mic(fresh);
-      if (document.body.dataset.screen === "ask") talker.open();
-    }
-  } finally {
-    refreshing = false;
-  }
-}
-navigator.mediaDevices?.addEventListener("devicechange", refreshMic);
-
 async function boot() {
   if (!supported) {
     $("setup-msg").textContent = "This browser has no speech recognition. Use Firefox 160+ or Google Chrome.";
@@ -201,12 +179,10 @@ async function boot() {
   $("mode").textContent = mode;
   document.body.dataset.mode = mode;
   localStorage.setItem("booth.mode", mode);
-  const mic = await pickedMicTrack();
-  mic?.addEventListener("ended", refreshMic); // the picked mic was unplugged
   // Test switch (scripts/ptt-check.ts): ?warm=0|1 overrides the browser's default session mode
   const warmFlag = new URLSearchParams(location.search).get("warm");
   talker = createTalker({
-    track: mic,
+    track: await pickedMicTrack(),
     lang: cfg.lang,
     local,
     hints: cfg.games.flatMap((g) => g.hints),

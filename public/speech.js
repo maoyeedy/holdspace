@@ -23,10 +23,6 @@ const FIREFOX = /\bFirefox\//.test(navigator.userAgent);
 /** This browser can also recognise in the cloud. Firefox can't (on-device only), so a model it
  * can't use leaves it nothing: the kiosk shows the setup screen instead of a fallback. */
 export const hasCloud = !FIREFOX;
-// After an error (mic gone or blocked, service offline) a session is retried with a wait that
-// doubles each time; after RETRY_MAX retries it stays closed until the next key-down.
-const RETRY_BASE_MS = 500;
-const RETRY_MAX = 3;
 let shapeLogged = false; // debug: the result objects' shape is logged once per page
 const own = (o) => Object.getOwnPropertyNames(Object.getPrototypeOf(o) ?? {}).filter((n) => n !== "constructor").join(",");
 
@@ -79,9 +75,6 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   let results = []; // latest event.results of the session, as [text, isFinal]
   let waiters = [];
   let fence = false; // warm: the session is being flushed at key-down; its words are not the visitor's
-  let failures = 0; // sessions in a row that ended with an error
-  let retryTimer = 0;
-  /** @type {MediaStreamTrack | null} */ let retired = null; // replaced while a session still used it
   const settle = () => waiters.splice(0).forEach((f) => f());
 
 const words = (s) => s.split(/\s+/).filter(Boolean);
@@ -96,7 +89,6 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
 
   function make() {
     const r = new SR();
-    let errored = false; // this session ended after an error, not a clean end (silence, our own abort)
     r.lang = lang;
     r.continuous = opts.continuous ?? true;
     r.interimResults = opts.interim ?? true;
@@ -133,14 +125,10 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       if (capturing && !fence) emit();
     };
     r.onerror = (e) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;
-      errored = true;
-      onState("error", e.error);
+      if (e.error !== "no-speech" && e.error !== "aborted") onState("error", e.error);
     };
     r.onend = () => {
       rec = null;
-      retired?.stop();
-      retired = null;
       if (fence) {
         fence = false; // flushed talk from before the key: dropped
         if (!holding) {
@@ -156,29 +144,16 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       from = 0;
       skip = 0;
       emit();
-      failures = errored ? failures + 1 : 0;
-      if (failures > RETRY_MAX) {
-        failures = 0; // tried enough: the next key-down starts over
+      if (holding || (warm && open)) start();
+      else {
         onState("idle");
         settle();
-      } else if (failures) retryTimer = setTimeout(restart, RETRY_BASE_MS * 2 ** (failures - 1));
-      else restart();
+      }
     };
     return r;
   }
 
-  function restart() {
-    retryTimer = 0;
-    if (holding || (warm && open)) start();
-    else {
-      onState("idle");
-      settle();
-    }
-  }
-
   function start() {
-    clearTimeout(retryTimer);
-    retryTimer = 0;
     results = [];
     from = 0;
     skip = 0;
@@ -210,15 +185,11 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     },
     close() {
       open = false;
-      clearTimeout(retryTimer); // a retry waiting for the warm session has nothing left to reopen
-      retryTimer = 0;
       if (warm && !holding) rec?.abort();
     },
     hold() {
       if (holding) return;
       holding = true;
-      clearTimeout(retryTimer); // the visitor is asking now: a waiting retry starts at once
-      retryTimer = 0;
       if (!capturing) {
         capturing = true;
         consume(); // talk before the key never counts, even a phrase still in progress
@@ -250,13 +221,6 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       }
       emit();
       settle();
-    },
-    /** The microphone for the next session. A session in progress keeps its track until it ends. */
-    mic(t) {
-      if (t === track) return;
-      if (rec) retired = track;
-      else track?.stop();
-      track = t;
     },
     /** resolves once the last words are in (or after maxMs) */
     settled(maxMs = FLUSH_MAX_MS) {

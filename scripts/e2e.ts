@@ -1,9 +1,8 @@
 // End-to-end check of the kiosk flow with a fake SpeechRecognition (no mic needed).
 // bun run e2e [chrome|firefox]  -- starts its own server on a temp data dir and drives the installed
 // browser(s) through puppeteer-core; no argument runs both.
-// Modes beyond the flow itself: dead (a mic that fails every session), hidden (the tab hidden
-// while the key is down), mic (the picked mic changes), fallback (no local model: cloud in
-// Chrome, the setup screen in Firefox). E2E_MODES=a,b runs only those modes.
+// Modes beyond the flow itself: hidden (the tab hidden while the key is down) and fallback (no
+// local model: cloud in Chrome, the setup screen in Firefox). E2E_MODES=a,b runs only those modes.
 import puppeteer from "puppeteer-core";
 import { launchBrowser, type Which } from "./browsers";
 import { mkdtemp } from "node:fs/promises";
@@ -25,7 +24,7 @@ let longOk = false;
 // warm is Firefox's session shape; early is Chrome's on-device one (talk before the key)
 // E2E_MODES=a,b runs only those modes (the totals are checked on a full run only)
 const only = Bun.env.E2E_MODES?.split(",");
-const all = ["growing", "cloud", "pinned", "click", "long", "dead", "hidden", "mic", "fallback", which === "firefox" ? "warm" : "early"] as const;
+const all = ["growing", "cloud", "pinned", "click", "long", "hidden", "fallback", which === "firefox" ? "warm" : "early"] as const;
 const modes = (only ? all.filter((m) => only.includes(m)) : all) as typeof all;
 const labels: string[] = []; // <mode>=<text of the #mode label>
 const guards: Record<string, boolean> = {};
@@ -36,18 +35,6 @@ page.on("pageerror", (e) => console.log("pageerror", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("console", m.text()));
 await page.evaluateOnNewDocument((mode) => {
   const R = (t, f) => Object.assign([{ transcript: t }], { isFinal: f });
-  if (mode === "mic") {
-    // a picked mic (booth.mic) as bare tracks: counted when fetched and when stopped
-    const w = window as any;
-    localStorage.setItem("booth.mic", "fake");
-    w.__gum = 0;
-    w.__stopped = 0;
-    navigator.mediaDevices.getUserMedia = async () => {
-      w.__gum++;
-      const track = { readyState: "live", stop() { w.__stopped++; }, addEventListener() {} };
-      return { getAudioTracks: () => [track] };
-    };
-  }
   class Warm {
     // one long session: chatter before the key, words while held, chatter after
     static async available() { return "available"; }
@@ -88,33 +75,10 @@ await page.evaluateOnNewDocument((mode) => {
     abort() { this.live = false; setTimeout(() => this.onend?.(), 10); }
   }
   (window as any).__say = (t, late) => (window as any).__early?.live && (window as any).__early.say(t, late);
-  class Dead {
-    // a mic that fails every session (unplugged, blocked): error then end, again and again
-    static async available() { return "available"; }
-    start() { (window as any).__starts = ((window as any).__starts ?? 0) + 1; setTimeout(() => { this.onerror?.({ error: "audio-capture" }); this.onend?.(); }, 10); }
-    stop() {} abort() {}
-  }
-  const SR = mode === "early" ? Early : mode === "warm" ? Warm : mode === "dead" ? Dead : mode === "growing" || mode === "long" || mode === "hidden" || mode === "mic" ? Growing : Cloud;
+  const SR = mode === "early" ? Early : mode === "warm" ? Warm : mode === "growing" || mode === "long" || mode === "hidden" ? Growing : Cloud;
   if (mode === "fallback") SR.available = async () => "unavailable"; // the model can't be used: cloud is the only way
   (window as any).SpeechRecognition = SR;
 }, mode);
-if (mode === "dead") {
-  // a mic that fails every session: the session is retried a few times with a growing wait,
-  // then left alone until the next key-down (Firefox: also while the question stands open)
-  await page.goto(`http://localhost:${PORT}/?game=1`);
-  await page.waitForFunction(() => !document.getElementById("ask")!.hidden, { timeout: 15000 });
-  await page.keyboard.down("Space");
-  await sleep(6000);
-  const first = await page.evaluate(() => (window as any).__starts);
-  await page.keyboard.up("Space");
-  await page.keyboard.down("Space"); // the next key-down tries again
-  await sleep(6000);
-  guards.dead = await page.evaluate((first) => (window as any).__starts === first + 4 && !document.getElementById("error")!.hidden, first);
-  console.log("     session starts while the mic fails:", first, "then 4 more");
-  await page.keyboard.up("Space");
-  await browser.close();
-  continue;
-}
 if (mode === "hidden") {
   // a tab hidden while the key is down: the key counts as released, no session stays open
   await page.goto(`http://localhost:${PORT}/?game=1`);
@@ -135,30 +99,6 @@ if (mode === "hidden") {
     return !document.body.classList.contains("holding") && w.__rec.stops >= 1 && (w.__starts ?? 0) === starts;
   }, starts);
   await page.keyboard.up("Space");
-  await browser.close();
-  continue;
-}
-if (mode === "mic") {
-  // the mic picked on the self-test is fetched again when devices change, the old track
-  // stops, and Firefox's warm session moves to the new one
-  await page.goto(`http://localhost:${PORT}/?game=1`);
-  await sleep(300);
-  const fetched = await page.evaluate(() => (window as any).__gum);
-  await page.evaluate(() => navigator.mediaDevices.dispatchEvent(new Event("devicechange")));
-  await sleep(400);
-  guards.mic = await page.evaluate((fetched, firefox) => {
-    const w = window as any;
-    return w.__gum === fetched + 1 && w.__stopped >= 1 && (w.__starts ?? 0) === (firefox ? 2 : 0);
-  }, fetched, which === "firefox");
-  await page.keyboard.down("Space");
-  await sleep(300);
-  await page.evaluate(() => (window as any).__rec.speak("fresh mic words"));
-  await sleep(200);
-  await page.keyboard.up("Space");
-  await sleep(400);
-  const heard = await page.evaluate(() => document.getElementById("said")!.textContent);
-  guards.mic &&= heard === "fresh mic words";
-  await page.keyboard.press("Escape");
   await browser.close();
   continue;
 }
