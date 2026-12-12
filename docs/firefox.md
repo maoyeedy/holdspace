@@ -36,7 +36,7 @@ What would change this: a non-English event. Firefox 160+ recognises up to 40 la
 - 40 locales advertised. Upstream, 32 transcribe out of the box (19 "transcription-ready", 13 "broad-coverage") and 8 are "adaptation-ready" (need fine-tuning); whether Firefox offers all 40 is unknown: https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b
 - Japanese and Korean are transcription-ready; Mandarin (zh-CN) is broad-coverage, upstream CER about 19-21%. English upstream WER 7.9-9.4% (multilingual) and 9.3% (Parakeet EOU); Mozilla publishes no accuracy for its quantized builds.
 - Mozilla: "Recognition quality varies by language". No public roadmap for more languages.
-- For an unsupported language the spec says `available()` returns `"unavailable"` and `install()` resolves `false`; not checked in Firefox.
+- To see which languages the installed Firefox accepts, ask per locale on any `http://localhost` or https page, in the DevTools console: `for (const l of ["zh-CN", "ja-JP"]) console.log(l, await SpeechRecognition.available({ langs: [l], processLocally: true }))`. `"downloadable"` or `"available"` means supported, `"unavailable"` not. Until `install()` runs, a supported language reads `"downloadable"` whether or not its model is on disk (masking), and it says nothing about quality: only a voice test does.
 
 ## Chrome cloud fallback (also removed)
 
