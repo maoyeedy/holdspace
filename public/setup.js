@@ -32,7 +32,6 @@ function renderCards() {
     const q = (sel) => card.querySelector(sel);
     card.style.setProperty("--c", g.color);
     q(".num").textContent = String(i + 1);
-    q(".color").value = g.color;
     q(".name").value = g.name;
     q(".q").value = g.question;
     q(".hints").value = g.hints.join(", ");
@@ -45,11 +44,6 @@ function renderCards() {
       queueSave();
     };
     for (const sel of [".name", ".q", ".hints"]) q(sel).addEventListener("input", edited);
-    q(".color").addEventListener("input", () => {
-      g.color = q(".color").value;
-      card.style.setProperty("--c", g.color);
-      queueSave();
-    });
     q(".remove").hidden = cards.length === 1; // the booth always has a card
     q(".remove").onclick = () => {
       cards.splice(i, 1);

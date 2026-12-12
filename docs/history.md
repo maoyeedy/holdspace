@@ -28,3 +28,7 @@ The self-test once had a mic picker and level meter, added while chasing an unex
 - Mic signifier: https://blog.google/innovation-and-ai/technology/next-billion-users/voice-users-playbook/
 
 The first real demo day (2026-12-11) showed visitors reading a text box as "type here", so the stand has none.
+
+## Color picker removed from setup (2026-12-12)
+
+Each new card takes the next color of a fixed palette, which already reads well. A picker needed its own styling, presets and save rules for little gain, so the setup page has none. `color` in `booth.toml` still works for anyone who wants a specific color.

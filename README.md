@@ -19,7 +19,7 @@ npx holdspace "Spring Jam"
 
 One run serves one event. The name picks the event's folder in your user config folder (`%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`): a new name starts from three example cards, a name used before opens that event again. A name that matches no event asks before creating it, in case of a typo. With no name, `npx holdspace` lists the events there and asks.
 
-The setup page opens in Chrome. Edit the title and the cards (name, question, color, words the recogniser may mishear), then **Open booth**. Changes save as you type; an open booth window picks them up by itself once nobody is talking, and an answer started before a change is still kept. One card: no picker. One question per card; to ask two things, make two cards.
+The setup page opens in Chrome. Edit the title and the cards (name, question, words the recogniser may mishear; colors come from a palette, or set `color` in `booth.toml`), then **Open booth**. Changes save as you type; an open booth window picks them up by itself once nobody is talking, and an answer started before a change is still kept. One card: no picker. One question per card; to ask two things, make two cards.
 
 `npx holdspace ./my-event` (any path with a `/` or a leading `.`) runs an event folder of your own instead, created from the example if new.
 
