@@ -1,6 +1,6 @@
 # CLAUDE.md -- holdspace
 
-Walk-up feedback stand for demo days, playtests, screenings and shows: pick a card (a game, a perspective like Music, or a prompt), hold SPACE and talk, ENTER sends. README.md is the operator's guide; this file is for development.
+Walk-up feedback stand for demo days, playtests, screenings and shows: pick a card (a game, a perspective like Music, or a prompt), hold SPACE and talk, ENTER sends. README.md is the operator's quick start; this file is for development.
 
 ## Product
 
@@ -23,7 +23,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 - `public/selftest.html` -- dev and troubleshooting page (browser check, model status, sample recognition, voice test with event log). Not linked from the kiosk or the startup output.
 - `scripts/` -- e2e, speech-check, ptt-check, shots (README screenshots from fixed lorem into `shots/`), all in the installed Google Chrome via puppeteer-core (`browsers.ts`). `clips.ps1` makes `scripts/clips/*.wav`.
 - `dev/firefox-speech/` -- Firefox on-device speech test page for any language (`just firefox-speech`, `?lang=`). Dev only: not in the package, not part of the stand.
-- `docs/design.md` -- vision, scope and UX rules with their sources and inspirations; read it before changing copy or flow, and add a source there when a decision rests on one. `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/chrome.md` -- why Chrome 142, platform and privacy findings, open questions; `docs/firefox.md` -- why not Firefox yet, its versions, engine, bugs and 40 languages, and how to bring it back.
+- `docs/design.md` -- vision, scope and UX rules with their sources and inspirations; read it before changing copy or flow, and add a source there when a decision rests on one. `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/chrome.md` -- why Chrome 142, platform and privacy findings, open questions; `docs/firefox.md` -- why not Firefox yet, its versions, engine, bugs and 40 languages, and how to bring it back. `README.md` is the quick start for operators; `docs/troubleshooting.md` and `docs/development.md` hold the rest. `docs/images/` holds the README images, copied from `just shots`.
 
 ## Commands
 

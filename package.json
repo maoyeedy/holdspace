@@ -5,6 +5,7 @@
   "bin": {
     "holdspace": "src/server.js"
   },
+  "repository": { "type": "git", "url": "git+https://github.com/maoyeedy/holdspace.git" },
   "files": [
     "src/server.js",
     "src/lib.js",
