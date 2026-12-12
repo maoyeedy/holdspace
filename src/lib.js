@@ -7,6 +7,8 @@ import { parse, stringify } from "smol-toml";
 /** @typedef {{ config: string, dataDir: string }} BoothPaths */
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+/** One card per key on the keyboard's top row (1-9, 0, -, =): 4 columns by 3 rows on the kiosk. */
+export const MAX_CARDS = 12;
 
 /** Reads booth.toml. Older files ([[game]], a top-level question, an `event` name) still read:
  *  a lone question becomes one card, and `event` keeps naming the entries file it already wrote.
@@ -19,6 +21,7 @@ export function parseConfig(source) {
   let list = raw.card ?? raw.game ?? [];
   if (list.length === 0 && raw.question) list = [{ id: "general", name: title, question: raw.question }];
   if (list.length === 0) throw new Error("add at least one card");
+  if (list.length > MAX_CARDS) throw new Error(`at most ${MAX_CARDS} cards`);
   /** @type {Card[]} */
   const cards = list.map((c, i) => {
     if (!c.id || !SLUG.test(c.id)) throw new Error(`card #${i + 1} needs a lowercase slug id`);

@@ -44,37 +44,54 @@ h1.big { font-size: 7vw; color: var(--accent); }
 .error { margin: 0; color: #b3261e; font-weight: 700; font-size: 1.5vw; }
 a { color: inherit; }
 
-.cards { display: flex; gap: 2.5vw; flex-wrap: wrap; }
+/* Up to 12 cards: 4 columns, at most 3 rows, all one size. The rows share the space left under
+   the heading; app.js shrinks the names (--fit) until the longest one fits its card. */
+#pick:not([hidden]) { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; align-content: stretch; }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: min(2.5vw, 3vh);
+  height: min(100%, calc(var(--rows, 1) * 40vh));
+  align-self: center;
+  font-size: var(--fit, 3.4vw);
+}
 .card {
-  flex: 1 1 0;
-  min-width: 18vw;
-  min-height: 34vh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 2vw;
   background: var(--c);
   color: #fff;
   font: inherit;
-  font-size: 3.4vw;
   font-weight: 800;
-  padding: 3vw;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
+  line-height: 1.1;
+  padding: min(2.4vw, 3.5vh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: min(1.5vw, 2vh);
+  justify-items: start;
   text-align: left;
   cursor: pointer;
   transition: transform 0.15s;
 }
 .card:hover { transform: translateY(-0.4vh) rotate(-0.4deg); }
-.card kbd { font-size: 2.6vw; padding: 0.25em 0.7em; }
+.card kbd { font-size: min(2.6vw, calc(12vh / var(--rows, 1))); padding: 0.25em 0.7em; }
+/* Three rows leave no height for the key above the name: the key sits beside it. */
+.cards.dense .card { grid-template-rows: minmax(0, 1fr); grid-template-columns: auto minmax(0, 1fr); padding: min(1.8vw, 2.6vh); }
+.cards.dense .card > span { justify-content: flex-start; text-wrap: pretty; }
+.card kbd { align-self: start; }
+/* The name fills its track, so app.js can tell when it overflows; it sits at the bottom. */
+.card > span { align-self: stretch; justify-self: stretch; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: safe flex-end; overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; }
 .card:active { transform: scale(0.98); }
 
 /* The ask screen has no text box: a box says "type here", and this stand only listens.
    The question sits on top, the spoken words flow under it like captions, and the one big
    key at the bottom is the instruction. */
 #ask:not([hidden]) { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; justify-content: stretch; align-content: stretch; }
-#ask h1 { transition: font-size 0.3s; }
-body.has-text #ask h1 { font-size: 3vw; color: var(--soft); }
+#ask h1 { transition: font-size 0.3s; font-size: var(--q, 5vw); overflow-wrap: anywhere; }
+body.has-text #ask h1 { font-size: min(3vw, var(--q, 5vw)); color: var(--soft); }
 
 .bar {
   min-height: 0;

@@ -19,8 +19,11 @@ test("every non-empty answer is stored, even for a card the config no longer has
   }
 });
 
-test("a booth has at least one card with a unique slug id", () => {
+test("a booth has one to twelve cards, each with a unique slug id", () => {
   expect(() => parseConfig('title = "x"')).toThrow("at least one card");
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `[[card]]\nid="c${i}"\nname="n"\nquestion="q"`).join("\n");
+  expect(parseConfig(many(12)).cards).toHaveLength(12);
+  expect(() => parseConfig(many(13))).toThrow("at most 12 cards");
   expect(() => parseConfig('[[card]]\nid = "Bad Id"\nname = "a"\nquestion = "q"')).toThrow();
   expect(() => parseConfig('[[card]]\nid="a"\nname="a"\nquestion="q"\n[[card]]\nid="a"\nname="b"\nquestion="q"')).toThrow();
 });

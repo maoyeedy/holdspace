@@ -22,22 +22,72 @@ $("title").textContent = cfg.title;
 function show(id) {
   for (const s of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".screen"))) s.hidden = s.id !== id;
   document.body.dataset.screen = id;
+  if (id === "pick") fitCards();
+  if (id === "ask") fitQuestion();
 }
 
 function setAccent(color) {
   document.documentElement.style.setProperty("--accent", color ?? "#2b3a2c");
 }
 
+/** The pick keys, one per card: the keyboard's top row, so 12 cards is the most a stand shows. */
+const KEYS = "1234567890-=";
+
+/** Largest font size, from max down to min (px), at which ok() holds; one size for every card. */
+function fit(set, ok, max, min) {
+  let lo = min, hi = max;
+  set(hi);
+  if (ok()) return;
+  while (hi - lo > 0.5) {
+    const mid = (lo + hi) / 2;
+    set(mid);
+    if (ok()) lo = mid; else hi = mid;
+  }
+  set(lo);
+}
+
+/** The name (inner span) fits inside its track (outer span). */
+const fits = (box) => {
+  const name = /** @type {HTMLElement} */ (box.firstElementChild);
+  return name.offsetHeight <= box.clientHeight && name.scrollWidth <= box.clientWidth;
+};
+
+function fitCards() {
+  const box = $("cards");
+  if (box.offsetParent === null) return;
+  const set = (px) => box.style.setProperty("--fit", px + "px");
+  fit(set, () => [...box.querySelectorAll(".card > span")].every(fits), innerWidth * 0.034, innerWidth * 0.008);
+}
+
+// A long question shrinks so the answer and the keys keep their room: at most a third of the screen.
+function fitQuestion() {
+  const q = $("question");
+  if (q.offsetParent === null) return;
+  const set = (px) => document.documentElement.style.setProperty("--q", px + "px");
+  q.style.transition = "none"; // measure the final size, not a frame of the transition
+  fit(set, () => q.scrollHeight <= innerHeight / 3 && q.scrollWidth <= q.clientWidth + 1, innerWidth * 0.05, innerWidth * 0.012);
+  q.offsetHeight;
+  q.style.transition = "";
+}
+addEventListener("resize", () => {
+  fitCards();
+  fitQuestion();
+});
+
 function renderCards() {
+  const n = cfg.cards.length;
+  $("cards").style.setProperty("--cols", String(Math.min(n, 4)));
+  $("cards").style.setProperty("--rows", String(Math.ceil(n / 4)));
+  $("cards").classList.toggle("dense", n > 8);
   $("cards").replaceChildren(
     ...cfg.cards.map((g, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "card";
       b.style.setProperty("--c", g.color);
-      b.innerHTML = `<kbd></kbd><span></span>`;
-      b.querySelector("kbd").textContent = String(i + 1);
-      b.querySelector("span").textContent = g.name;
+      b.innerHTML = `<kbd></kbd><span><span></span></span>`;
+      b.querySelector("kbd").textContent = KEYS[i];
+      b.querySelector("span span").textContent = g.name;
       b.onclick = () => ask(g);
       return b;
     }),
@@ -221,7 +271,8 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (screen === "pick") {
-    const c = cfg.cards[Number(e.key) - 1];
+    const i = KEYS.indexOf(e.key);
+    const c = i < 0 ? null : cfg.cards[i];
     if (c) ask(c);
     return;
   }

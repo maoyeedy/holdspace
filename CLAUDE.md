@@ -29,7 +29,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 - `just check` (type-check src and public), `just test`, `just e2e`, `just speech-check`, `just ptt-check`; `just --list` for the rest.
 - Change `speech.js` -> `just e2e` and `just ptt-check`, then a voice test on the kiosk: clips through a track do not reproduce every voice bug.
 - Words: an event has cards; a card has a name (a game, a perspective like Music, or a prompt) and one question. Not "game". To ask two things, use two cards; a card holds one question.
-- At least one card; one card skips the picker.
+- One to 12 cards (`MAX_CARDS`, one per top-row key `1-9 0 - =`); one card skips the picker. Names are never cut short: the kiosk shrinks them until the longest fits (`fitCards`), and `just e2e` checks 12 long names on common screen sizes.
 
 ## Data safety rules (feedback is the product; keep)
 
