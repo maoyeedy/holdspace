@@ -16,6 +16,10 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const FLUSH_MAX_MS = 3000;
 
 export const supported = Boolean(SR);
+// Warm sessions only pay off in Firefox, which reloads its model at every start(). Chrome's
+// on-device session hears everything said while open and finalizes it late, so talk before the
+// key landed in the answer: Chrome opens a session per hold instead.
+const FIREFOX = /\bFirefox\//.test(navigator.userAgent);
 
 /** "available" | "downloadable" | "downloading" | "unavailable" | "no-api" | "cloud-only" */
 export async function localStatus(lang) {
@@ -53,7 +57,7 @@ const join = (...parts) => parts.map((p) => (p ?? "").trim()).filter(Boolean).jo
 
 /** @param {{ lang: string, local: boolean, hints?: string[], onText: Function, onState: Function, debug?: Function | null, opts?: TalkerOpts, track?: MediaStreamTrack | null }} args */
 export function createTalker({ lang, local, hints = [], onText, onState, debug = null, opts = {}, track = null }) {
-  const warm = local && opts.warm !== false;
+  const warm = local && (opts.warm ?? FIREFOX);
   /** @type {SpeechRecognition | null} */
   let rec = null;
   let open = false; // warm: session wanted while the question is on screen

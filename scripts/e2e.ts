@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const browsers: Which[] = Bun.argv[2] ? [Bun.argv[2] as Which] : ["chrome", "firefox"];
 const PORT = "8799";
-const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal" };
+const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal", early: "ride the seal" };
 let failed = false;
 const sleep = (ms: number) => Bun.sleep(ms);
 for (const which of browsers) {
@@ -19,7 +19,9 @@ const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { e
 await sleep(800);
 const pinnedOk: string[] = [];
 let longOk = false;
-for (const mode of ["warm", "growing", "cloud", "pinned", "click", "long"] as const) {
+// warm is Firefox's session shape; early is Chrome's on-device one (talk before the key)
+const modes = ["growing", "cloud", "pinned", "click", "long", which === "firefox" ? "warm" : "early"] as const;
+for (const mode of modes) {
 const browser = await launchBrowser(puppeteer, which);
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("pageerror", e.message));
@@ -54,7 +56,19 @@ await page.evaluateOnNewDocument((mode) => {
     stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R(mode === "click" ? "tap tap seal" : "let me ride the coaster", true)] }); this.onend?.(); }, 50); }
     abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
-  (window as any).SpeechRecognition = mode === "warm" ? Warm : mode === "growing" || mode === "long" ? Growing : Cloud;
+  class Early {
+    // Chrome on-device: hears whatever is said while open; a phrase stays interim and turns final
+    // only some time later, so talk before the key can land after it goes down
+    static async available() { return "available"; }
+    start() { this.res = []; this.live = true; (window as any).__early = this; this.onstart?.(); }
+    emit() { this.onresult?.({ resultIndex: 0, results: this.res }); }
+    say(t, late) { const i = this.res.length; this.res.push(R(t, false)); this.emit();
+      setTimeout(() => { if (this.live) { this.res[i] = R(t, true); this.emit(); } }, late); }
+    stop() { setTimeout(() => { this.res = this.res.map((r) => R(r[0].transcript, true)); this.emit(); this.live = false; this.onend?.(); }, 50); }
+    abort() { this.live = false; setTimeout(() => this.onend?.(), 10); }
+  }
+  (window as any).__say = (t, late) => (window as any).__early?.live && (window as any).__early.say(t, late);
+  (window as any).SpeechRecognition = mode === "early" ? Early : mode === "warm" ? Warm : mode === "growing" || mode === "long" ? Growing : Cloud;
 }, mode);
 if (mode === "click") {
   // mouse/touchpad only: click a card, press and hold the on-screen SPACE key, click ENTER
@@ -114,6 +128,24 @@ if (mode === "long") {
   await browser.close();
   continue;
 }
+if (mode === "early") {
+  // the visitor talks after opening the card, then holds SPACE: only the held words count
+  await page.goto(`http://localhost:${PORT}/`);
+  await sleep(200);
+  await page.keyboard.press("1");
+  await sleep(300);
+  await page.evaluate(() => (window as any).__say("someone chatting", 500));
+  await sleep(100);
+  await page.keyboard.down("Space");
+  await sleep(100);
+  await page.evaluate(() => (window as any).__say("ride the seal", 100));
+  await sleep(200);
+  await page.keyboard.up("Space");
+  await page.keyboard.press("Enter");
+  await sleep(1500);
+  await browser.close();
+  continue;
+}
 if (mode === "growing") {
   // speak, release, think, speak again, ENTER at release: no word lost, none repeated
   await page.goto(`http://localhost:${PORT}/`);
@@ -145,7 +177,7 @@ await sleep(2500);
 await browser.close();
 }
 const entries = (await Bun.file(join(dataDir, "2026-12-11-demo-day.jsonl")).text().catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l).text);
-for (const [mode, text] of Object.entries(want)) {
+for (const [mode, text] of Object.entries(want).filter(([m]) => (modes as readonly string[]).includes(m))) {
   const ok = entries.includes(text);
   failed ||= !ok;
   console.log(ok ? "ok  " : "FAIL", mode, JSON.stringify(text));
