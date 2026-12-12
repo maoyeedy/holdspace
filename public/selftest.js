@@ -101,8 +101,9 @@ $("sample-btn").onclick = async () => {
   const ended = new Promise((res) => (r.onend = res));
   r.onstart = () => {
     $("heard").textContent = "warming up...";
-    // ?sampleWait=0 plays the sample from the session's first moment: a fresh Firefox 162 session
-    // still scored 100% (2026-12-12), so nothing is lost while the model loads
+    // ?sampleWait=0 plays the sample from the session's first moment: through this track a fresh
+    // Firefox 162 session scored 100% (2026-12-12). A real microphone still loses the first
+    // word of a session that starts at key-down, which this check cannot show
     const wait = Number(new URLSearchParams(location.search).get("sampleWait") ?? 2500);
     setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, wait);
   };

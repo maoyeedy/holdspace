@@ -5,9 +5,9 @@
 // - per-hold (cloud, Chrome without a local model): one recognition session per key press,
 //   so audio only leaves the laptop while the key is down.
 // - warm (Firefox on-device): one session stays open while the question is on screen and SPACE
-//   only gates which results are kept. Its benefit is unmeasured: a session per hold kept every
-//   word with the same first-text latency (scripts/ptt-check.ts, PTT_WARM=0, 2026-12-12). It
-//   stays the default until a voice test with ?warm=0 (CLAUDE.md, Testing).
+//   only gates which results are kept. A session per hold clips the visitor's first word by
+//   voice (kiosk with ?warm=0, 2026-12-12). Clips fed through a track do not show it
+//   (scripts/ptt-check.ts, PTT_WARM=0), so this one needs a voice test.
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 // Release calls stop(): Firefox's model withholds an utterance's last word until the next word
