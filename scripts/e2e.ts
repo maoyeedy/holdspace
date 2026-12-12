@@ -59,7 +59,7 @@ await page.evaluateOnNewDocument((mode) => {
 }, mode);
 if (mode === "hidden") {
   // a tab hidden while the key is down: the key counts as released, no session stays open
-  await page.goto(`http://localhost:${PORT}/?game=1`);
+  await page.goto(`http://localhost:${PORT}/?card=1`);
   await sleep(300);
   await page.keyboard.down("Space");
   await sleep(300);
@@ -82,14 +82,14 @@ if (mode === "hidden") {
 }
 if (mode === "setup") {
   // no usable model: the setup screen, not a kiosk that fails on every hold
-  await page.goto(`http://localhost:${PORT}/?game=2`);
+  await page.goto(`http://localhost:${PORT}/?card=2`);
   await sleep(300);
   guards.setup = await page.evaluate(() => document.body.dataset.screen === "setup" && document.getElementById("setup-msg")!.textContent !== "");
   await browser.close();
   continue;
 }
 if (mode === "stale") {
-  // the setup page removes the game a visitor is answering: the answer is still kept, and the
+  // the setup page removes the card a visitor is answering: the answer is still kept, and the
   // kiosk then reloads to the new config once nobody is talking
   await page.goto(`http://localhost:${PORT}/`);
   await sleep(300);
@@ -97,14 +97,14 @@ if (mode === "stale") {
   await sleep(300);
   const api = (body: object) => fetch(`http://localhost:${PORT}/api/config`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const before = await (await fetch(`http://localhost:${PORT}/api/config`)).json();
-  await api({ title: before.title, question: before.question, games: [] });
+  await api({ title: before.title, cards: before.cards.slice(1) });
   await page.keyboard.down("Space");
   await sleep(300);
   await page.keyboard.up("Space");
   await page.keyboard.press("Enter");
   await sleep(8000); // past the kiosk's config check
-  guards["stale kiosk reloads"] = await page.evaluate(() => document.getElementById("question")!.textContent === "Anything on your mind? Say it.");
-  await api({ title: before.title, question: before.question, games: before.games });
+  guards["stale kiosk reloads"] = await page.evaluate(() => document.body.dataset.screen === "pick" && document.querySelectorAll(".card").length === 2);
+  await api({ title: before.title, cards: before.cards });
   await browser.close();
   continue;
 }
@@ -129,7 +129,7 @@ if (mode === "click") {
 }
 if (mode === "pinned") {
   // pinned by index: no picker, no thanks screen; two sends in a row stay on the question
-  await page.goto(`http://localhost:${PORT}/?game=2`);
+  await page.goto(`http://localhost:${PORT}/?card=2`);
   await sleep(300);
   for (let i = 0; i < 2; i++) {
     await page.keyboard.down("Space");
@@ -217,7 +217,7 @@ await page.keyboard.press("Enter"); // pressed immediately: must wait for the ta
 await sleep(2500);
 await browser.close();
 }
-const entries = (await Bun.file(join(dataDir, "2026-12-11-demo-day.jsonl")).text().catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l).text);
+const entries = (await Bun.file(join(dataDir, "answers.jsonl")).text().catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l).text);
 for (const [g, ok] of Object.entries(guards)) {
   failed ||= !ok;
   console.log(ok ? "ok  " : "FAIL", g);

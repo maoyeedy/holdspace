@@ -1,5 +1,5 @@
 // Real-engine push-to-talk check in the installed Google Chrome (on-device model, installed first),
-// no mic and no human: the kiosk (?game=1) gets a fake mic (Web Audio stream through the
+// no mic and no human: the kiosk (?card=1) gets a fake mic (Web Audio stream through the
 // window.__micTrack test switch) and scripted SPACE holds around clips from scripts/clips/
 // (pwsh -nop -File scripts/clips.ps1). Checks the push-to-talk rules in CLAUDE.md:
 //   - talk before any hold never reaches the answer
@@ -61,7 +61,7 @@ try {
       return buf.duration * 1000;
     };
   }, b64, Number(Bun.env.PTT_NOISE ?? 0.02));
-  await page.goto(`http://localhost:${PORT}/?game=1`);
+  await page.goto(`http://localhost:${PORT}/?card=1`);
   await page.waitForFunction(() => !document.getElementById("ask")!.hidden, { timeout: 15000 });
   const bar = () => page.evaluate(() => (document.getElementById("said")!.textContent + " " + document.getElementById("live")!.textContent).trim());
   const error = () => page.evaluate(() => { const e = document.getElementById("error")!; return e.hidden ? "" : e.textContent; });

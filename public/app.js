@@ -5,15 +5,15 @@ const SENT_MS = 2_500;
 
 const $ = (id) => document.getElementById(id);
 const cfg = await (await fetch("/api/config")).json();
-let game = null;
+let card = null;
 let idleTimer = 0;
 let talker = null;
 let sentTimer = 0;
-// ?game=<id> or ?game=<1-based index> pins the stand to one game: no picker, no thanks screen.
+// ?card=<id> or ?card=<1-based index> pins the stand to one card: no picker, no thanks screen.
 const pinned = (() => {
-  const want = new URLSearchParams(location.search).get("game");
+  const want = new URLSearchParams(location.search).get("card");
   if (!want) return null;
-  return cfg.games.find((g) => g.id === want) ?? cfg.games[Number(want) - 1] ?? null;
+  return cfg.cards.find((c) => c.id === want) ?? cfg.cards[Number(want) - 1] ?? null;
 })();
 const PLACEHOLDER = "anything goes -- a wish, a gripe, a weird idea";
 
@@ -28,9 +28,9 @@ function setAccent(color) {
   document.documentElement.style.setProperty("--accent", color ?? "#2b3a2c");
 }
 
-function renderGames() {
-  $("games").replaceChildren(
-    ...cfg.games.map((g, i) => {
+function renderCards() {
+  $("cards").replaceChildren(
+    ...cfg.cards.map((g, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "card";
@@ -46,19 +46,18 @@ function renderGames() {
 
 function home() {
   talker?.clear();
-  game = null;
+  card = null;
   setAccent(null);
   if (pinned) return ask(pinned);
-  if (cfg.games.length === 1) return ask(cfg.games[0]);
-  if (cfg.games.length === 0) return ask(null);
+  if (cfg.cards.length === 1) return ask(cfg.cards[0]);
   show("pick");
 }
 
-function ask(g) {
-  game = g;
-  setAccent(g?.color);
-  $("game-name").textContent = g ? g.name : cfg.title;
-  $("question").textContent = g ? g.question : cfg.question;
+function ask(c) {
+  card = c;
+  setAccent(c.color);
+  $("card-name").textContent = c.name;
+  $("question").textContent = c.question;
   $("placeholder").textContent = PLACEHOLDER;
   document.body.classList.remove("just-sent");
   $("error").hidden = true;
@@ -85,7 +84,7 @@ function poke() {
     if (talker?.busy()) return poke();
     const text = talker?.text() ?? "";
     if (text) await save(text, true);
-    if (noPicker()) ask(game);
+    if (noPicker()) ask(card);
     else home();
   }, IDLE_MS);
 }
@@ -94,9 +93,9 @@ async function save(text, unsent = false) {
   const res = await fetch("/api/feedback", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    // event and question: the server keeps the answer with what this kiosk showed, even if the
-    // setup page has changed the config since this page loaded
-    body: JSON.stringify({ event: cfg.event, game: game?.id ?? null, question: game ? game.question : cfg.question, text, unsent }),
+    // question: the server keeps the answer with what this kiosk showed, even if the setup
+    // page has changed the config since this page loaded
+    body: JSON.stringify({ card: card.id, question: card.question, text, unsent }),
   });
   if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
 }
@@ -134,7 +133,7 @@ async function send() {
   sentTimer = setTimeout(home, SENT_MS);
 }
 
-const noPicker = () => Boolean(pinned) || cfg.games.length < 2;
+const noPicker = () => Boolean(pinned) || cfg.cards.length < 2;
 
 function showError(msg) {
   $("error").textContent = msg;
@@ -153,7 +152,7 @@ async function boot() {
     talker = createTalker({
       track: (await /** @type {any} */ (window).__micTrack?.()) ?? null, // test switch (ptt-check): a fake mic; else Chrome's default mic
       lang: cfg.lang,
-      hints: cfg.games.flatMap((g) => g.hints),
+      hints: cfg.cards.flatMap((c) => c.hints),
       debug: window.__debug ?? null, // set before the page loads to get the recognizer's event log
       onText: render,
       onState(state, detail) {
@@ -161,7 +160,7 @@ async function boot() {
         if (state === "error") showError(ERRORS[detail] ?? `Speech error: ${detail}`);
       },
     });
-    renderGames();
+    renderCards();
     home();
     return;
   }
@@ -212,18 +211,18 @@ function escape() {
 addEventListener("keydown", (e) => {
   const screen = document.body.dataset.screen;
   if (screen === "sent") {
-    // SPACE: the same visitor wants to say more about the same game; any other key: next visitor
+    // SPACE: the same visitor wants to say more about the same card; any other key: next visitor
     clearTimeout(sentTimer);
     if (e.code === "Space") {
       e.preventDefault();
-      ask(game);
+      ask(card);
       if (!e.repeat) talker.hold();
     } else home();
     return;
   }
   if (screen === "pick") {
-    const g = cfg.games[Number(e.key) - 1];
-    if (g) ask(g);
+    const c = cfg.cards[Number(e.key) - 1];
+    if (c) ask(c);
     return;
   }
   if (screen !== "ask") return;

@@ -1,5 +1,5 @@
 /* Setup page: the operator's sheet, read up close on a laptop, so rem sizes instead of the
-   kiosk's vw. Each game is edited on its own kiosk card, in its own color. */
+   kiosk's vw. Each card is edited on its own kiosk card, in its own color. */
 body.setup { overflow: auto; height: auto; min-height: 100%; }
 .setup .kicker { font-size: 0.85rem; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -17,15 +17,12 @@ body.setup { overflow: auto; height: auto; min-height: 100%; }
   backdrop-filter: blur(6px);
   border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.event-row { display: flex; align-items: center; gap: 0.5rem; }
-.event-row[hidden] { display: none; }
-.event-row .label { margin: 0; }
 .status { margin: 0 auto 0 0; color: var(--soft); font-size: 0.9rem; }
 .status.bad { color: #b3261e; font-weight: 600; }
 .go { display: flex; gap: 1rem; align-items: center; }
 .go a { font-weight: 600; text-decoration: none; }
 .go a:hover { text-decoration: underline; }
-.go a.primary, .ghost {
+.go a.primary {
   font: inherit;
   font-weight: 700;
   padding: 0.55em 1.1em;
@@ -35,14 +32,12 @@ body.setup { overflow: auto; height: auto; min-height: 100%; }
 .go a.primary { background: var(--ink); color: var(--bg); box-shadow: 0 0.2em 0 color-mix(in srgb, var(--ink) 55%, black); }
 .go a.primary:hover { text-decoration: none; }
 .go a.primary:active { transform: translateY(0.2em); box-shadow: none; }
-.ghost { background: none; color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); font-weight: 600; padding: 0.4em 0.9em; }
-.setup select { font: inherit; padding: 0.35em 0.5em; border-radius: 0.45em; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); background: var(--bg); color: var(--ink); }
 
 .sheet { max-width: 72rem; padding: 2.5rem clamp(1rem, 5vw, 4rem) 4rem; display: flex; flex-direction: column; }
 .label { display: block; margin: 2rem 0 0.5rem; font-size: 0.9rem; font-weight: 600; color: var(--soft); }
 .sheet > .label:first-child { margin-top: 0; }
 .setup input, .setup textarea { font: inherit; color: inherit; }
-.title, .question {
+.title {
   width: 100%;
   background: transparent;
   border: 0;
@@ -51,10 +46,9 @@ body.setup { overflow: auto; height: auto; min-height: 100%; }
   resize: vertical;
 }
 .setup .title { font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 800; letter-spacing: -0.02em; }
-.setup .question { font-size: 1.5rem; font-weight: 650; }
-.title:focus, .question:focus { outline: none; border-bottom-color: var(--accent); }
+.title:focus { outline: none; border-bottom-color: var(--accent); }
 
-.s-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
+.s-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
 .s-card {
   background: var(--c);
   color: #fff;
@@ -70,6 +64,7 @@ body.setup { overflow: auto; height: auto; min-height: 100%; }
 .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
 .swatch:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
 .remove { margin-left: auto; font: inherit; font-size: 1.5rem; line-height: 1; background: none; border: 0; color: #fff; opacity: 0.7; cursor: pointer; padding: 0 0.2rem; }
+.remove[hidden] { display: none; }
 .remove:hover, .remove:focus-visible { opacity: 1; }
 .s-card input, .s-card textarea {
   width: 100%;

@@ -1,6 +1,6 @@
 # Publishing
 
-Goal: public GitHub repo, and `npx holdspace <folder>` from npm. Not published yet; the repo is private.
+Goal: public GitHub repo, and `npx holdspace "<event name>"` from npm. Not published yet; the repo is private.
 
 ## Ready (checked 2026-12-12)
 

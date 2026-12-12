@@ -1,23 +1,24 @@
-# The first event of a new install, and the booth.toml of a new `holdspace <folder>`.
-# The setup page (/setup) rewrites this file without comments.
-# One booth, one file. Each [[game]] is one instance on the start screen.
-# No [[game]] at all -> the start screen is skipped and only `question` is asked.
+# A new event's booth.toml. The setup page rewrites this file without comments.
+# Each [[card]] is one topic on the start screen with the one question asked about it:
+# a perspective (Music, Acting, Controls) or a prompt, as below. One card: no picker.
 
-title = "Demo Day"
-event = "2026-12-11-demo-day"   # entries go to <event>.jsonl next to this file
-question = "Anything on your mind? Say it."
-lang = "en-US"                  # Chrome's on-device model on desktop is English only
+title = "Tell us what you think"
+lang = "en-US"   # Chrome's on-device model on desktop is English only
 
-[[game]]
-id = "common-seal"
-name = "A Common Seal"
-question = "What did you try to make the seal do?"
+[[card]]
+id = "worked"
+name = "What worked"
+question = "What worked for you?"
 color = "#4f7d4b"
-hints = ["seal", "poster"]
 
-[[game]]
-id = "suspense"
-name = "Suspense"
-question = "What did you try, or expect, that didn't happen?"
+[[card]]
+id = "didnt"
+name = "What didn't"
+question = "What didn't work, or got in the way?"
 color = "#d9534a"
-hints = ["VR", "Quest", "storm"]
+
+[[card]]
+id = "idea"
+name = "One idea"
+question = "If you could change one thing, what would it be?"
+color = "#3d6f9e"

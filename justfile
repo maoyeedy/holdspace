@@ -6,13 +6,13 @@ set shell := ["bash", "-cu"]
 default:
     @just --list
 
-# Booth server on http://localhost:8787: event folder or .toml (none = demo, saved to temp); --open = Chrome incognito
+# Booth server on http://localhost:8787: an event name, a folder or a .toml (none = ask)
 [no-exit-message]
 [positional-arguments]
 run *booth:
     node src/server.js "$@"
 
-# Unit tests for src/lib.ts rules
+# Unit tests for src/lib.js rules
 test:
     bun test
 

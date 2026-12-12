@@ -1,6 +1,6 @@
 # holdspace
 
-A walk-up feedback stand for playtests and demo days. A visitor picks the game they played, holds SPACE and talks, sees their words live, and presses ENTER. Each entry is one line in `<event>.jsonl`, saved next to the event's config.
+A walk-up feedback stand for playtests, demo days, screenings and shows. The stand shows a few cards -- a game, a topic like Music or Acting, or a prompt like "What worked" -- each with one question. A visitor picks a card, holds SPACE and talks, sees their words live, and presses ENTER. Each answer is one line in `answers.jsonl`, next to the event's `booth.toml`.
 
 Speech is recognised on the computer by Chrome's on-device model. No audio is stored or sent anywhere.
 
@@ -14,28 +14,29 @@ Speech is recognised on the computer by Chrome's on-device model. No audio is st
 ## Run
 
 ```sh
-npx holdspace
+npx holdspace "Spring Jam"
 ```
 
-The setup page opens in Chrome. Name the event, add a card per game with its question, then **Open booth**. Changes save as you type; an open booth window picks them up by itself once nobody is talking, and an answer started before a change is still kept. No games -> one general question; one game -> no picker. Events live in your user config folder (`%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`), one folder each with its `booth.toml` and entries.
+One run serves one event. The name picks the event's folder in your user config folder (`%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`): a new name starts from three example cards, a name used before opens that event again. With no name, `npx holdspace` lists the events there and asks.
 
-`npx holdspace <folder> --open` runs one event from a folder of your own instead (created from the example if new) and opens the booth in a Chrome incognito window; allow the microphone there.
+The setup page opens in Chrome. Edit the title and the cards (name, question, color, words the recogniser may mishear), then **Open booth**. Changes save as you type; an open booth window picks them up by itself once nobody is talking, and an answer started before a change is still kept. One card: no picker. One question per card; to ask two things, make two cards.
 
-The startup lines show:
+`npx holdspace ./my-event` (any path with a `/` or a leading `.`) runs an event folder of your own instead, created from the example if new.
 
-- **setup** -- edit the event and its games.
+The startup lines show the event's files (`config`, `answers`) and:
+
+- **setup** -- edit the title and cards.
 - **booth** -- the stand. Make it full screen (F11).
-- **results** -- the entries so far, with a CSV download.
-- **config**, **saving** -- the files in use.
-- One link per game, when there are several: `?game=<id>` pins a window to one game, with no picker.
+- **results** -- the answers so far, with a CSV download.
+- One link per card, when there are several: `?card=<id>` pins a window to one card, with no picker.
 
-From a clone: `npm install`, then `npm start -- <folder>`. `PORT=...` changes the port (default 8787); `HOLDSPACE_HOME=...` changes the events folder.
+From a clone: `npm install`, then `npm start -- "Spring Jam"`. `PORT=...` changes the port (default 8787); `HOLDSPACE_HOME=...` changes the events folder.
 
 ## Keys
 
 | screen | key | does |
 |---|---|---|
-| pick | 1, 2, ... or click | choose a game |
+| pick | 1, 2, ... or click | choose a card |
 | ask | hold SPACE | talk; holding again adds more |
 | ask | ENTER | send |
 | ask | ESC | clear; again: back to the picker |

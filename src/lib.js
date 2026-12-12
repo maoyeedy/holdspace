@@ -1,35 +1,46 @@
 // @ts-check
 import { parse, stringify } from "smol-toml";
 
-/** @typedef {{ id: string, name: string, question: string, color: string, hints: string[] }} Game */
-/** @typedef {{ title: string, event: string, question: string, lang: string, games: Game[] }} Config */
-/** @typedef {{ ts: string, event: string, game: string | null, question: string, text: string, unsent?: boolean }} Entry */
+/** @typedef {{ id: string, name: string, question: string, color: string, hints: string[] }} Card */
+/** @typedef {{ title: string, lang: string, event?: string, cards: Card[] }} Config */
+/** @typedef {{ ts: string, card: string | null, question: string, text: string, unsent?: boolean, game?: string | null }} Entry */
 /** @typedef {{ config: string, dataDir: string }} BoothPaths */
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
-/** @param {string} source @returns {Config} */
+/** Reads booth.toml. Older files ([[game]], a top-level question, an `event` name) still read:
+ *  a lone question becomes one card, and `event` keeps naming the entries file it already wrote.
+ *  @param {string} source @returns {Config} */
 export function parseConfig(source) {
   /** @type {Record<string, any>} */
   const raw = parse(source);
-  const event = String(raw.event ?? "booth");
-  if (!SLUG.test(event)) throw new Error(`event must be a lowercase slug, got "${event}"`);
-  /** @type {Game[]} */
-  const games = (raw.game ?? []).map((/** @type {any} */ g, /** @type {number} */ i) => {
-    if (!g.id || !SLUG.test(g.id)) throw new Error(`game #${i + 1} needs a lowercase slug id`);
-    if (!g.name || !g.question) throw new Error(`game "${g.id}" needs name and question`);
-    return { id: g.id, name: g.name, question: g.question, color: g.color ?? "#2b3a2c", hints: g.hints ?? [] };
+  const title = String(raw.title ?? "Feedback");
+  /** @type {any[]} */
+  let list = raw.card ?? raw.game ?? [];
+  if (list.length === 0 && raw.question) list = [{ id: "general", name: title, question: raw.question }];
+  if (list.length === 0) throw new Error("add at least one card");
+  /** @type {Card[]} */
+  const cards = list.map((c, i) => {
+    if (!c.id || !SLUG.test(c.id)) throw new Error(`card #${i + 1} needs a lowercase slug id`);
+    if (!c.name || !c.question) throw new Error(`card "${c.id}" needs a name and a question`);
+    return { id: c.id, name: c.name, question: c.question, color: c.color ?? "#2b3a2c", hints: c.hints ?? [] };
   });
-  const ids = new Set(games.map((g) => g.id));
-  if (ids.size !== games.length) throw new Error("game ids must be unique");
-  return {
-    title: String(raw.title ?? "Feedback"),
-    event,
-    question: String(raw.question ?? "Anything on your mind? Say it."),
-    lang: String(raw.lang ?? "en-US"),
-    games,
-  };
+  if (new Set(cards.map((c) => c.id)).size !== cards.length) throw new Error("card ids must be unique");
+  /** @type {Config} */
+  const cfg = { title, lang: String(raw.lang ?? "en-US"), cards };
+  if (raw.event !== undefined) {
+    if (!SLUG.test(String(raw.event))) throw new Error(`event must be a lowercase slug, got "${raw.event}"`);
+    cfg.event = String(raw.event);
+  }
+  return cfg;
 }
+
+/** The entries file next to booth.toml: answers.jsonl, or <event>.jsonl for an older config.
+ *  @param {Config} cfg @returns {string} */
+export const entriesName = (cfg) => (cfg.event ? `${cfg.event}.jsonl` : "answers.jsonl");
+
+/** The card an entry answered; older entries call it game. @param {Entry} e */
+export const cardOf = (e) => e.card ?? e.game ?? null;
 
 /** Validates a posted entry against the config; returns the entry to store or an error message.
  *  @param {unknown} body @param {Config} cfg @param {Date} now @returns {Entry | string} */
@@ -39,19 +50,13 @@ export function toEntry(body, cfg, now) {
   const text = typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim() : "";
   if (!text) return "text is empty";
   if (text.length > 4000) return "text is too long";
-  const gameId = b.game == null ? null : String(b.game).slice(0, 100);
-  const game = gameId === null ? null : cfg.games.find((g) => g.id === gameId);
-  // A game the config no longer has is a kiosk that loaded an older config: the visitor's words
+  const cardId = b.card == null ? null : String(b.card).slice(0, 100);
+  const card = cardId === null ? null : cfg.cards.find((c) => c.id === cardId);
+  // A card the config no longer has is a kiosk that loaded an older config: the visitor's words
   // are kept anyway, with the question that kiosk showed.
   const asked = typeof b.question === "string" ? b.question.slice(0, 1000) : "";
   /** @type {Entry} */
-  const entry = {
-    ts: now.toISOString(),
-    event: cfg.event,
-    game: gameId,
-    question: game ? game.question : gameId === null ? cfg.question : asked,
-    text,
-  };
+  const entry = { ts: now.toISOString(), card: cardId, question: card ? card.question : asked, text };
   if (b.unsent === true) entry.unsent = true;
   return entry;
 }
@@ -59,10 +64,14 @@ export function toEntry(body, cfg, now) {
 /** @param {Entry[]} entries @returns {string} */
 export function toCsv(entries) {
   const cell = (/** @type {unknown} */ v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const head = ["ts", "game", "question", "text", "unsent"];
-  const rows = entries.map((e) => [e.ts, e.game ?? "", e.question, e.text, e.unsent ? "yes" : ""].map(cell).join(","));
+  const head = ["ts", "card", "question", "text", "unsent"];
+  const rows = entries.map((e) => [e.ts, cardOf(e) ?? "", e.question, e.text, e.unsent ? "yes" : ""].map(cell).join(","));
   return [head.join(","), ...rows].join("\n") + "\n";
 }
+
+/** A start argument is a path (a folder or a .toml of your own) or an event name in the
+ *  per-user folder. @param {string} arg @returns {boolean} */
+export const isPath = (arg) => /[\\/]/.test(arg) || arg.startsWith(".") || arg.endsWith(".toml");
 
 /** Where a booth started on a folder or a .toml file reads its config and writes entries:
  *  a folder means its booth.toml; entries go next to the config.
@@ -95,6 +104,6 @@ export function uniqueSlug(text, taken, fallback) {
 /** The booth.toml text for a config; parseConfig reads it back to the same config.
  *  @param {Config} cfg @returns {string} */
 export function toToml(cfg) {
-  const { games, ...top } = cfg;
-  return stringify(games.length ? { ...top, game: games } : top) + "\n";
+  const { cards, ...top } = cfg;
+  return stringify({ ...top, card: cards }) + "\n";
 }
