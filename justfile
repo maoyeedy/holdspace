@@ -24,6 +24,11 @@ check:
 e2e:
     bun scripts/e2e.ts
 
+# README screenshots from fixed lorem: setup and kiosk with 2, 3, 4 and 8 cards (default dir shots/)
+[positional-arguments]
+shots *dir:
+    bun scripts/shots.ts "$@"
+
 # Real on-device recognition of public/sample.wav in the installed Google Chrome
 speech-check:
     bun scripts/speech-check.ts

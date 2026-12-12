@@ -2,3 +2,5 @@ node_modules/
 *.tgz
 # legacy location of entries before event folders; kept ignored so old data is never committed
 data/
+# just shots output; copy the picks into docs/ for the README
+shots/

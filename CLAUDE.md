@@ -21,7 +21,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 - `public/` -- plain JavaScript, no build; served fresh from disk, so a reload picks up edits. Page logic lives in `.js` files, never inline `<script>`.
 - `public/speech.js` -- all Web Speech handling; `MIN_CHROME` is the version check. `app.js` the kiosk; `setup.js` + `setup.css` the operator's page (`/setup`): cards on the left, answers on the right (polls `/api/entries` every 5 s, prepends new ones, never touches the card editors). It writes `booth.toml` through `PUT /api/config`, so hand-written comments are lost. `/api/entries` and `/api/export.csv` are a data contract.
 - `public/selftest.html` -- dev and troubleshooting page (browser check, model status, sample recognition, voice test with event log). Not linked from the kiosk or the startup output.
-- `scripts/` -- e2e, speech-check, ptt-check, all in the installed Google Chrome via puppeteer-core (`browsers.ts`). `clips.ps1` makes `scripts/clips/*.wav`.
+- `scripts/` -- e2e, speech-check, ptt-check, shots (README screenshots from fixed lorem into `shots/`), all in the installed Google Chrome via puppeteer-core (`browsers.ts`). `clips.ps1` makes `scripts/clips/*.wav`.
 - `docs/design.md` -- vision, scope and UX rules with their sources and inspirations; read it before changing copy or flow, and add a source there when a decision rests on one. `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/chrome.md` -- why Chrome 142, platform and privacy findings, open questions; `docs/firefox.md` -- why not Firefox yet, its versions, engine, bugs and 40 languages, and how to bring it back.
 
 ## Commands
