@@ -8,6 +8,9 @@
 // Word accuracy per hold is loose (<= 25% missing); the rule words are checked exactly.
 //   bun scripts/ptt-check.ts firefox  -- on-device; installs the en-US model each run
 //   bun scripts/ptt-check.ts chrome   -- cloud (local pack hidden), so the clips go to Google
+//   PTT_LOCAL=1 (chrome): keep Chrome's local pack visible, so on-device runs when installed
+//   PTT_LEAD=ms: key-down to the first word of each hold (default 300)
+//   PTT_GAP=ms: quiet between the bystander's last word and the first key-down (default 0: talk right up to the key, the case that leaked)
 import puppeteer from "puppeteer-core";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,11 +44,22 @@ try {
     console.log("install:", await p0.evaluate(() => (window as any).SpeechRecognition.install({ langs: ["en-US"], processLocally: true })));
     await p0.close();
   }
+  if (which === "chrome" && Bun.env.PTT_LOCAL) {
+    // install() needs a user gesture: a real click on a throwaway button
+    const p0 = await browser.newPage();
+    await p0.goto(`http://localhost:${PORT}/selftest.html`);
+    await p0.evaluate(() => { const b = document.createElement("button"); b.id = "inst"; b.textContent = "install"; document.body.prepend(b);
+      b.onclick = () => { (window as any).__inst = (window as any).SpeechRecognition.install({ langs: ["en-US"], processLocally: true }).catch((e: any) => String(e)); }; });
+    await p0.click("#inst");
+    console.log("install:", await p0.evaluate(() => (window as any).__inst), await p0.evaluate(() => (window as any).SpeechRecognition.available({ langs: ["en-US"], processLocally: true })));
+    await p0.close();
+  }
   const page = await browser.newPage();
   page.on("pageerror", (e) => console.log("pageerror", e.message));
   await page.evaluateOnNewDocument((clips: Record<string, string>, cloud: boolean, NOISE: number) => {
     const SR = (window as any).SpeechRecognition;
     if (cloud && SR) SR.available = async () => "unavailable";
+    (window as any).__status = SR?.available ? SR.available({ langs: ["en-US"], processLocally: true }) : "none";
     localStorage.setItem("booth.mic", "fake");
     let ctx: AudioContext, dest: MediaStreamAudioDestinationNode;
     // Steady low noise under the clips, like a mic in a hall (PTT_NOISE, default 0.02). Note: even
@@ -65,19 +79,20 @@ try {
       const s = ctx.createBufferSource(); s.buffer = buf; s.connect(dest); s.start();
       return buf.duration * 1000;
     };
-  }, b64, which === "chrome", Number(Bun.env.PTT_NOISE ?? 0.02));
+  }, b64, which === "chrome" && !Bun.env.PTT_LOCAL, Number(Bun.env.PTT_NOISE ?? 0.02));
   await page.goto(`http://localhost:${PORT}/?game=1`);
   await page.waitForFunction(() => !document.getElementById("ask")!.hidden, { timeout: 15000 });
   const bar = () => page.evaluate(() => (document.getElementById("said")!.textContent + " " + document.getElementById("live")!.textContent).trim());
   const error = () => page.evaluate(() => { const e = document.getElementById("error")!; return e.hidden ? "" : e.textContent; });
   await Bun.sleep(3000); // warm session and model load
-  await Bun.sleep(await page.evaluate(() => (window as any).__play("chatter")) + 1500); // bystander, no key down
+  console.log("on-device status:", await page.evaluate(() => (window as any).__status), "mode:", await page.evaluate(() => document.body.dataset.mic));
+  await Bun.sleep(await page.evaluate(() => (window as any).__play("chatter")) + Number(Bun.env.PTT_GAP ?? 0)); // bystander, no key down
 
   const holds: string[] = [];
   for (const k of ["a", "b"] as const) {
     const before = await bar();
     await page.keyboard.down("Space");
-    await Bun.sleep(300);
+    await Bun.sleep(Number(Bun.env.PTT_LEAD ?? 300)); // key-down to first word
     const ms = await page.evaluate((k) => (window as any).__play(k), k);
     await Bun.sleep(ms - 100); // release on the heels of the last word
     await page.keyboard.up("Space");

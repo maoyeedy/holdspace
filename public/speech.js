@@ -69,6 +69,7 @@ export function createTalker({ lang, local, hints = [], onText, onState, debug =
   // (Firefox keeps the whole session in one growing non-final result)
   let results = []; // latest event.results of the session, as [text, isFinal]
   let waiters = [];
+  let fence = false; // warm: the session is being flushed at key-down; its words are not the visitor's
   const settle = () => waiters.splice(0).forEach((f) => f());
 
 const words = (s) => s.split(/\s+/).filter(Boolean);
@@ -104,14 +105,20 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
     r.onstart = () => onState(warm && !holding ? "ready" : "listening");
     r.onresult = (e) => {
       results = Array.from(e.results, (x) => [x[0].transcript, x.isFinal]);
-      if (capturing) emit();
+      if (capturing && !fence) emit();
     };
     r.onerror = (e) => {
       if (e.error !== "no-speech" && e.error !== "aborted") onState("error", e.error);
     };
     r.onend = () => {
       rec = null;
-      if (capturing) {
+      if (fence) {
+        fence = false; // flushed talk from before the key: dropped
+        if (!holding) {
+          capturing = false;
+          settle();
+        }
+      } else if (capturing) {
         committed = join(committed, holding ? captured() : dropStrayI(captured()));
         capturing = holding;
         if (!capturing) settle();
@@ -168,11 +175,13 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
       holding = true;
       if (!capturing) {
         capturing = true;
-        // keep a phrase still in progress: under hall noise it often runs into the visitor's words
-        const i = results.findIndex(([, fin]) => !fin);
-        const at = i < 0 ? results.length : i;
-        if (at !== from) skip = 0; // a new phrase: nothing in it used yet
-        from = at;
+        consume(); // talk before the key never counts, even a phrase still in progress
+        // Firefox withholds a phrase's last word until more audio comes (D324701): end the
+        // session so that word flushes into the old session instead of the held one
+        if (warm && rec && results.some(([t, fin]) => !fin && t.trim())) {
+          fence = true;
+          rec.stop();
+        }
       }
       onState("listening");
       if (!rec) start();

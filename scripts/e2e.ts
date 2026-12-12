@@ -147,14 +147,17 @@ if (mode === "early") {
   continue;
 }
 if (mode === "growing") {
-  // speak, release, think, speak again, ENTER at release: no word lost, none repeated
+  // chatter before the key, then speak, release, think, speak again, ENTER at release:
+  // no word lost, none repeated, the chatter's withheld last word not in the answer
   await page.goto(`http://localhost:${PORT}/`);
   await sleep(200);
   await page.keyboard.press("1");
   await sleep(300);
+  await page.evaluate(() => (window as any).__rec?.speak("someone chatting")); // no session yet in Chrome: nobody hears it
+  await sleep(100);
   for (const said of ["first thought", "second thought"]) {
     await page.keyboard.down("Space");
-    await sleep(100);
+    await sleep(300); // past the key-down flush of the chatter (fake stop() takes 200 ms)
     await page.evaluate((t) => (window as any).__rec.speak(t), said);
     await sleep(200);
     await page.keyboard.up("Space");
