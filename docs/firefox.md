@@ -28,7 +28,7 @@ Cons
 
 ## Languages
 
-- Chrome desktop on-device: English (en-US) only, per Chromium source (`docs/versions.md`).
+- Chrome desktop on-device: English (en-US) only, per Chromium source (`docs/chrome.md`).
 - Firefox on-device: language list not checked. Chinese or Japanese support in either Firefox or Chrome's cloud path was never tested here.
 - A non-English event is the strongest reason to bring Firefox or the cloud path back. Check the engine's current language list first, then restore from the tag.
 

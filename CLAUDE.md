@@ -9,7 +9,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 - Before adding a mode, flag, fallback, retry or option, ask whether the stand is worse without it. Default: leave it out. Removing beats configuring.
 - Don't test or maintain for every OS, device or Chrome version; the README states the requirement.
 - Kiosk: no text box, no instructions, no explanatory copy. The on-screen keys are the instruction; fix a signifier, don't add a sentence.
-- `lang` is `en-US`: Chrome's desktop on-device model is English only (`docs/versions.md`).
+- `lang` is `en-US`: Chrome's desktop on-device model is English only (`docs/chrome.md`).
 - Test only on the installed stable Chrome; don't pin or matrix-test older versions. `MIN_CHROME` plus the runtime `available()` check is the contract.
 - The stand uses Chrome's default microphone; choosing a mic is the system's job, not the stand's.
 - Font is Onest (`public/fonts/`, self-hosted) on every page.
@@ -22,7 +22,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 - `public/speech.js` -- all Web Speech handling; `MIN_CHROME` is the version check. `app.js` the kiosk; `setup.js` + `setup.css` the operator's page (`/setup`): cards on the left, answers on the right (polls `/api/entries` every 5 s, prepends new ones, never touches the card editors). It writes `booth.toml` through `PUT /api/config`, so hand-written comments are lost. `/api/entries` and `/api/export.csv` are a data contract.
 - `public/selftest.html` -- dev and troubleshooting page (browser check, model status, sample recognition, voice test with event log). Not linked from the kiosk or the startup output.
 - `scripts/` -- e2e, speech-check, ptt-check, all in the installed Google Chrome via puppeteer-core (`browsers.ts`). `clips.ps1` makes `scripts/clips/*.wav`.
-- `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/firefox.md` -- the removed Firefox and cloud paths, pros and cons; `docs/versions.md` -- why 142, platform and privacy findings, open questions.
+- `docs/design.md` -- vision, scope and UX rules with their sources and inspirations; read it before changing copy or flow, and add a source there when a decision rests on one. `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/chrome.md` -- why Chrome 142, platform and privacy findings, open questions; `docs/firefox.md` -- the removed Firefox and cloud paths, pros and cons.
 
 ## Commands
 
