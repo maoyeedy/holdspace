@@ -30,6 +30,10 @@ e2e *args:
 speech-check browser:
     bun scripts/speech-check.ts "$@"
 
+# Firefox on-device speech test page for any language (?lang=ja-JP) on http://localhost:8796
+firefox-speech:
+    bun scripts/firefox-speech/serve.ts
+
 # Real push-to-talk on the kiosk with scripted clips: firefox (on-device) | chrome (sends to Google)
 [positional-arguments]
 ptt-check browser:
