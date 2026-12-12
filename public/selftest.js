@@ -1,26 +1,24 @@
 // Self-test page logic (selftest.html).
-import { createTalker, installLocal, localStatus, pickedMicTrack, supported } from "./speech.js";
+import { MIN_CHROME, chromeVersion, createTalker, installLocal, localStatus, pickedMicTrack } from "./speech.js";
 const $ = (id) => document.getElementById(id);
 const log = (m) => { $("log").textContent = new Date().toLocaleTimeString() + "  " + m + "\n" + $("log").textContent; };
 const cfg = await (await fetch("/api/config")).json();
 $("ua").textContent = navigator.userAgent;
-$("api").textContent = supported ? "yes" : "NO -- use Firefox 160+ or Google Chrome";
+const ver = chromeVersion();
+$("api").textContent = ver >= MIN_CHROME ? "Google Chrome " + ver + " (OK)" : "NO -- needs Google Chrome " + MIN_CHROME + "+" + (ver ? ", this is " + ver : "");
 const status = await localStatus(cfg.lang);
 $("model").textContent = cfg.lang + ": " + status;
-$("mode").textContent = status === "available" ? "on this laptop" : "cloud (audio goes to the browser vendor)";
 if (status === "downloadable" || status === "downloading") {
   $("setup-btn").hidden = false;
   $("setup-btn").onclick = async () => { log("installing..."); log("install -> " + await installLocal(cfg.lang)); location.reload(); };
 }
 let releasedAt = 0;
 const micTrack = await pickedMicTrack();
-const talker = supported && createTalker({
+const talker = status === "available" && createTalker({
   track: micTrack,
   lang: cfg.lang,
-  local: status === "available",
   hints: cfg.games.flatMap((g) => g.hints),
   debug: (m) => log("ev " + m),
-  opts: Object.fromEntries([...new URLSearchParams(location.search)].map(([k, v]) => [k, v !== "0"])),
   onText(said, live) { $("said").textContent = said; $("live").textContent = live; },
   onState(s, d) {
     $("mic").textContent = s + (d ? " (" + d + ")" : "");
@@ -28,8 +26,6 @@ const talker = supported && createTalker({
     if (s === "idle" && releasedAt) { $("lag").textContent = (performance.now() - releasedAt).toFixed(0) + " ms"; releasedAt = 0; }
   },
 });
-talker?.open();
-$("mode").textContent += talker?.warm ? ", warm session (SPACE gates)" : ", one session per hold";
 // --- 1. mic level: the same default device speech recognition uses
 (async () => {
   try {
@@ -75,9 +71,7 @@ const EXPECTED = "I tried to make the seal jump off the poster and swim across t
 $("exp").textContent = EXPECTED;
 const words = (s) => s.toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);
 $("sample-btn").onclick = async () => {
-  const SRc = window.SpeechRecognition || window.webkitSpeechRecognition;
-  talker?.close(); // one session per browser
-  await new Promise((r) => setTimeout(r, 300));
+  const SRc = window.SpeechRecognition;
   const ctx = new AudioContext();
   const audio = await ctx.decodeAudioData(await (await fetch("sample.wav")).arrayBuffer());
   const dest = ctx.createMediaStreamDestination();
@@ -88,7 +82,7 @@ $("sample-btn").onclick = async () => {
   r.lang = cfg.lang;
   r.continuous = true;
   r.interimResults = true;
-  if (status === "available") r.processLocally = true;
+  r.processLocally = true;
   let text = "";
   let firstAt = 0;
   let t0 = 0;
@@ -101,18 +95,13 @@ $("sample-btn").onclick = async () => {
   const ended = new Promise((res) => (r.onend = res));
   r.onstart = () => {
     $("heard").textContent = "warming up...";
-    // ?sampleWait=0 plays the sample from the session's first moment: through this track a fresh
-    // Firefox 162 session scored 100% (2026-12-12). A real microphone still loses the first
-    // word of a session that starts at key-down, which this check cannot show
-    const wait = Number(new URLSearchParams(location.search).get("sampleWait") ?? 2500);
-    setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, wait);
+    setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, 1000);
   };
   src.onended = () => setTimeout(() => r.stop(), 2000);
   try {
     r.start(dest.stream.getAudioTracks()[0]);
   } catch (err) {
     $("heard").textContent = "this browser can't take a recorded input (" + err.name + "); use step 3";
-    talker?.open();
     return;
   }
   await ended;
@@ -123,13 +112,13 @@ $("sample-btn").onclick = async () => {
   $("score").className = pct >= 70 ? "pass" : "fail";
   $("score").textContent = pct + "% of words" + (firstAt ? ", first text " + (firstAt / 1000).toFixed(1) + " s after audio" : ", no text at all");
   log("sample score " + pct + "%");
-  talker?.open();
 };
 
 addEventListener("keydown", (e) => {
+  if (!talker) return;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) talker.hold(); }
   if (e.key === "Escape") talker.clear();
 });
 addEventListener("keyup", (e) => {
-  if (e.code === "Space") { releasedAt = performance.now(); talker.release(); }
+  if (talker && e.code === "Space") { releasedAt = performance.now(); talker.release(); }
 });

@@ -68,27 +68,19 @@ const server = Bun.serve({
   },
 });
 
-// Startup banner: booth first, aligned values; per-game links in their own block (only with a picker).
+// Startup banner: the two pages first, then the files, then the per-game links.
 if (booth.demo) console.log("DEMO: feedback is NOT kept (temp folder). Real event: bun start <folder>\n");
-console.log(`booth:    ${server.url}`);
-console.log(`selftest: ${server.url}selftest.html`);
-console.log(`results:  ${server.url}results.html`);
-console.log(`config:   ${booth.config}`);
-console.log(`saving:   ${dataFile}`);
+console.log(`booth    ${server.url}`);
+console.log(`results  ${server.url}results.html`);
+console.log(`\nconfig   ${booth.config}`);
+console.log(`saving   ${dataFile}`);
 if (cfg.games.length > 1) {
   const w = Math.max(...cfg.games.map((g) => g.id.length));
-  console.log("\none game per kiosk (?game=<id> or ?game=<index>):");
+  console.log("\none game per window:");
   for (const g of cfg.games) console.log(`  ${g.id.padEnd(w)}  ${server.url}?game=${g.id}`);
 }
 
-// Private windows start clean for each event, but forget the mic permission and the picked mic:
-// allow the mic again (and re-pick it in the self-test) after every launch.
-const win = process.platform === "win32";
-const chrome = Bun.env.CHROME ?? (win ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : (Bun.which("google-chrome") ?? "google-chrome"));
-const firefox = Bun.env.FIREFOX ?? (win ? "C:/Program Files/Mozilla Firefox/firefox.exe" : (Bun.which("firefox") ?? "firefox"));
-const url = server.url.href;
-console.log("\nopen in a private window:");
-console.log(`  chrome   "${chrome}" --incognito ${url}`);
-console.log(`  firefox  "${firefox}" --private-window ${url}`);
-if (open) Bun.spawn([chrome, "--incognito", url], { stdout: "ignore", stderr: "ignore" }).unref();
-else console.log("  (bun start <folder> --open launches the Chrome one)");
+if (open) {
+  const chrome = Bun.env.CHROME ?? (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : (Bun.which("google-chrome") ?? "google-chrome"));
+  Bun.spawn([chrome, "--incognito", server.url.href], { stdout: "ignore", stderr: "ignore" }).unref();
+}

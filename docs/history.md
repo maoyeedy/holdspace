@@ -1,0 +1,26 @@
+# History
+
+Why the code is the way it is. Not instructions: CLAUDE.md is.
+
+## 2026-12-12: Google Chrome only, on-device only
+
+Firefox support and Chrome's cloud fallback were removed to keep the stand small. Chrome's on-device recognition was clearly better than Firefox 162's by voice. The last commit with both is tag `firefox-cloud-2026-12-12`; its CLAUDE.md records every Firefox finding (warm sessions, withheld last word, stray "I", first word clipped by a session per hold).
+
+## Chrome findings that still shape the code
+
+- A session per hold. Chrome's on-device session hears talk before SPACE and finalizes it late, so a session kept open put that talk at the start of the answer (2026-12-12, voice and `ptt-check`).
+- Release calls `stop()`; `onend` commits; ENTER awaits it (`settled()`, capped at 3 s). On-device took about 0.5 s from the last word to the final result.
+- Chrome ends a session on silence by itself; `onend` restarts it while SPACE is held.
+- First text appears 0.5-0.8 s after the first word: the engine's decode delay.
+- `speechStartTime`/`speechEndTime` sit on `SpeechRecognitionResult`; a session started at key-down has nothing to gate with them.
+- Chromium distro builds and other Chromium browsers are not supported: only Google Chrome is tested.
+
+## Kiosk UX sources (checked 2026-12-12)
+
+- Hold-to-talk with release as commit: https://interfacelineage.com/voice-messages
+- Held quasimode, draw the key: https://interfacelineage.com/quasimodes-hold-themselves
+- Walk-up voice booths: https://aaslh.org/the-new-york-historical-societys-talk-to-us-phone-booth/ -- https://www.supermassive.uk/projects/interactive-feedback-booth -- https://www.hoxton.ai/sayso
+- Live transcript anatomy: https://ai-patterns.app/patterns/voice/live-transcript
+- Mic signifier: https://blog.google/innovation-and-ai/technology/next-billion-users/voice-users-playbook/
+
+The first real demo day (2026-12-11) showed visitors reading a text box as "type here", so the stand has none.

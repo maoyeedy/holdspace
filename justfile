@@ -20,17 +20,14 @@ test:
 check:
     bunx tsc --noEmit && bunx tsc -p public
 
-# Kiosk flow with a fake recognizer in installed browsers: chrome | firefox | (both)
-[positional-arguments]
-e2e *args:
-    bun scripts/e2e.ts "$@"
+# Kiosk flow with a fake recognizer in the installed Google Chrome
+e2e:
+    bun scripts/e2e.ts
 
-# Real recognition of public/sample.wav: firefox (on-device) | chrome (sends it to Google)
-[positional-arguments]
-speech-check browser:
-    bun scripts/speech-check.ts "$@"
+# Real on-device recognition of public/sample.wav in the installed Google Chrome
+speech-check:
+    bun scripts/speech-check.ts
 
-# Real push-to-talk on the kiosk with scripted clips: firefox (on-device) | chrome (sends to Google)
-[positional-arguments]
-ptt-check browser:
-    bun scripts/ptt-check.ts "$@"
+# Real on-device push-to-talk on the kiosk with scripted clips in the installed Google Chrome
+ptt-check:
+    bun scripts/ptt-check.ts

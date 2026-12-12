@@ -1,4 +1,4 @@
-import { createTalker, hasCloud, installLocal, localStatus, pickedMicTrack, supported } from "./speech.js";
+import { MIN_CHROME, createTalker, installLocal, localStatus, pickedMicTrack } from "./speech.js";
 
 const IDLE_MS = 60_000; // a forgotten draft is saved (marked unsent) and the stand resets
 const SENT_MS = 2_500;
@@ -46,7 +46,6 @@ function renderGames() {
 
 function home() {
   talker?.clear();
-  talker?.close();
   game = null;
   setAccent(null);
   if (pinned) return ask(pinned);
@@ -64,7 +63,6 @@ function ask(g) {
   document.body.classList.remove("just-sent");
   $("error").hidden = true;
   talker?.clear();
-  talker?.open();
   render("", "");
   show("ask");
 }
@@ -129,7 +127,7 @@ async function send() {
     }, 6000);
     return;
   }
-  show("sent"); // the session stays warm: SPACE here goes straight back to the same question
+  show("sent"); // SPACE here goes straight back to the same question
   clearTimeout(sentTimer);
   sentTimer = setTimeout(home, SENT_MS);
 }
@@ -144,60 +142,42 @@ function showError(msg) {
 const ERRORS = {
   "not-allowed": "The microphone is blocked. Please tell the person at the booth.",
   "audio-capture": "No microphone found. Please tell the person at the booth.",
-  network: "Speech service unreachable. Please tell the person at the booth.",
   "language-not-supported": "Speech model missing. Please tell the person at the booth.",
 };
 
 async function boot() {
-  if (!supported) {
-    $("setup-msg").textContent = "This browser has no speech recognition. Use Firefox 160+ or Google Chrome.";
-    $("setup-btn").hidden = true;
-    return show("setup");
-  }
   const status = await localStatus(cfg.lang);
-  if (status === "downloadable" || status === "downloading") {
-    $("setup-msg").textContent = `The ${cfg.lang} speech model is not on this laptop yet.`;
+  if (status === "available") {
+    talker = createTalker({
+      track: await pickedMicTrack(),
+      lang: cfg.lang,
+      hints: cfg.games.flatMap((g) => g.hints),
+      debug: window.__debug ?? null, // set before the page loads to get the recognizer's event log
+      onText: render,
+      onState(state, detail) {
+        document.body.dataset.mic = state;
+        if (state === "error") showError(ERRORS[detail] ?? `Speech error: ${detail}`);
+      },
+    });
+    renderGames();
+    home();
+    return;
+  }
+  $("setup-btn").hidden = true;
+  if (status === "old-browser") $("setup-msg").textContent = `This stand needs Google Chrome ${MIN_CHROME} or newer.`;
+  else if (status === "unavailable") $("setup-msg").textContent = `Chrome cannot run its ${cfg.lang} speech model on this computer.`;
+  else {
+    $("setup-msg").textContent = `The ${cfg.lang} speech model is not on this computer yet.`;
+    $("setup-btn").hidden = false;
     $("setup-btn").onclick = async () => {
       $("setup-msg").textContent = "Downloading... keep this tab open.";
-      const ok = await installLocal(cfg.lang);
+      const ok = await installLocal(cfg.lang).catch(() => false);
       if (ok) location.reload();
       else $("setup-msg").textContent = "Download failed. Check the network and try again.";
     };
-    return show("setup");
   }
-  if (status === "unavailable" && !hasCloud) {
-    // Firefox only recognises on-device: with no usable model there is nothing to fall back to
-    $("setup-msg").textContent = "Speech recognition is unavailable in this browser. Turn it on in about:config (browser.ai.control.speechRecognition), then reload this page.";
-    $("setup-btn").hidden = true;
-    return show("setup");
-  }
-  const local = status === "available";
-  // One word on the stand says where speech is recognised: "local" on this laptop (the default
-  // in both browsers) or "cloud", when the local model can't be used and Chrome's cloud
-  // recognizer is all that's left. The results page in this browser shows the same word.
-  const mode = local ? "local" : "cloud";
-  $("mode").textContent = mode;
-  document.body.dataset.mode = mode;
-  localStorage.setItem("booth.mode", mode);
-  // Test switch (scripts/ptt-check.ts): ?warm=0|1 overrides the browser's default session mode
-  const warmFlag = new URLSearchParams(location.search).get("warm");
-  talker = createTalker({
-    track: await pickedMicTrack(),
-    lang: cfg.lang,
-    local,
-    hints: cfg.games.flatMap((g) => g.hints),
-    debug: window.__debug ?? null, // set before the page loads to get the recognizer's event log
-    opts: { warm: warmFlag === null ? undefined : warmFlag === "1" },
-    onText: render,
-    onState(state, detail) {
-      document.body.dataset.mic = state;
-      if (state === "error") showError(ERRORS[detail] ?? `Speech error: ${detail}`);
-    },
-  });
-  renderGames();
-  home();
+  show("setup");
 }
-
 // Click fallback: the on-screen keys work with a mouse or touchpad too. They never take focus,
 // so the physical keys keep going to the page (no double send from a focused button).
 for (const b of document.querySelectorAll(".keys button")) b.addEventListener("mousedown", (e) => e.preventDefault());
@@ -265,21 +245,14 @@ addEventListener("keyup", (e) => {
   }
 });
 
-// Only one recognition session per browser: a window gives the mic up when it loses focus,
-// so two pinned windows side by side work.
+// A window that loses focus or is hidden never sees the key-up: count the key as released.
 const loseWindow = () => {
   pressed(false);
   talker?.release();
-  talker?.close();
 };
 addEventListener("blur", loseWindow);
-// A hidden page does not always blur (minimised, occluded): the key released there still counts
-// as released. The session stays closed until the window is focused again.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) loseWindow();
-});
-addEventListener("focus", () => {
-  if (document.body.dataset.screen === "ask") talker?.open();
 });
 
 boot();

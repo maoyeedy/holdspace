@@ -41,9 +41,6 @@ h1 { margin: 0; font-size: 5vw; line-height: 1.05; font-weight: 800; letter-spac
 h1.big { font-size: 7vw; color: var(--accent); }
 .hint { margin: 0; color: var(--soft); font-size: 1.5vw; }
 .note { margin: 0; color: var(--soft); font-size: 1.15vw; }
-/* One word says where speech is recognised: local (the default) or in the cloud (the fallback). */
-.mode { margin-right: 0.7em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
-body[data-mode="cloud"] .mode { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; }
 .error { margin: 0; color: #b3261e; font-weight: 700; font-size: 1.5vw; }
 a { color: inherit; }
 
@@ -177,7 +174,6 @@ body.holding .talk-live { display: inline; }
 body.holding kbd.space { transform: translateY(0.6vw); box-shadow: 0 0.1vw 0 color-mix(in srgb, var(--accent) 55%, black), 0 0 0 1vw color-mix(in srgb, var(--accent) 18%, transparent); }
 body.holding[data-mic="listening"] kbd.space { animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { box-shadow: 0 0.1vw 0 color-mix(in srgb, var(--accent) 55%, black), 0 0 0 1.8vw color-mix(in srgb, var(--accent) 8%, transparent); } }
-body[data-mic="warming"] kbd.space { opacity: 0.55; }
 /* The one unprompted motion: an idle stand nudges the key, so a passer-by sees what to press. */
 body[data-screen="ask"]:not(.has-text):not(.holding) kbd.space { animation: beckon 3.2s ease-in-out 1.5s infinite; }
 @keyframes beckon { 0%, 80%, 100% { transform: none; } 86% { transform: translateY(0.5vw); box-shadow: 0 0.2vw 0 color-mix(in srgb, var(--accent) 55%, black); } }

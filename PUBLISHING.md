@@ -6,7 +6,8 @@ Goal: public GitHub repo, and `bunx booth-feedback <folder>` from npm for anyone
 
 - npm name `booth-feedback` is free (registry 404).
 - `package.json` still has `"private": true` (npm refuses to publish). `bin` is `src/server.ts`: Bun-only (shebang, `Bun.serve`, `Bun.TOML`), so `npx`/Node cannot run it.
-- `bun pm pack --dry-run`: 17 files, 0.27 MB, fonts and `public/sample.wav` included. Also ships `public/tsconfig.json` and `public/web-speech.d.ts` (harmless, could be excluded).
+- `bun pm pack --dry-run` (2026-12-11): 17 files, 0.27 MB, fonts and `public/sample.wav` included. Also ships `public/tsconfig.json` and `public/web-speech.d.ts` (harmless, could be excluded).
+- 2026-12-12: Google Chrome 142+ on-device only; Firefox and cloud removed (backup tag `firefox-cloud-2026-12-12`, pushed).
 - `bunx` was verified only from a local tarball on Windows.
 - README promises `bunx booth-feedback <folder>`, which fails for anyone else until published.
 - License: MIT (`LICENSE`, `package.json`); the font keeps its own OFL (`public/fonts/OFL.txt`).
@@ -15,7 +16,7 @@ Goal: public GitHub repo, and `bunx booth-feedback <folder>` from npm for anyone
 ## Unverified
 
 - Registry `bunx` install on macOS and Linux.
-- Real-mic quality in Firefox at an actual event (see CLAUDE.md).
+- Voice test of the Chrome-only kiosk after the 2026-12-12 rewrite of `speech.js`.
 
 ## Steps
 

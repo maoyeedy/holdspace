@@ -1,31 +1,32 @@
-// The installed browsers the scripts drive through puppeteer-core (Firefox over WebDriver BiDi).
-// Playwright's own Firefox is a patched build without the on-device speech model, so it is not used.
-import type { PuppeteerNode } from "puppeteer-core";
-
-export type Which = "firefox" | "chrome";
+// The installed Google Chrome the scripts drive through puppeteer-core. CHROME=/path overrides.
+import type { PuppeteerNode, Browser, Page } from "puppeteer-core";
 
 const win = process.platform === "win32";
-export const exe = {
-  firefox: Bun.env.FIREFOX ?? (win ? "C:/Program Files/Mozilla Firefox/firefox.exe" : (Bun.which("firefox") ?? "firefox")),
-  chrome: Bun.env.CHROME ?? (win ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : (Bun.which("google-chrome") ?? "google-chrome")),
-};
+const chrome = Bun.env.CHROME ?? (win ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : (Bun.which("google-chrome") ?? "google-chrome"));
 
-export function launchBrowser(puppeteer: PuppeteerNode, which: Which) {
-  return which === "firefox"
-    ? puppeteer.launch({
-        browser: "firefox",
-        executablePath: exe.firefox,
-        headless: true,
-        extraPrefsFirefox: {
-          "media.webspeech.recognition.model-download.prompt.testing": true,
-          "media.navigator.permission.disabled": true,
-          "browser.ai.control.speechRecognition": "available",
-        },
-      })
-    : puppeteer.launch({
-        browser: "chrome",
-        executablePath: exe.chrome,
-        headless: true,
-        args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream"],
-      });
+export function launchBrowser(puppeteer: PuppeteerNode) {
+  return puppeteer.launch({
+    browser: "chrome",
+    executablePath: chrome,
+    headless: true,
+    args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream"],
+  });
+}
+
+/** Installs Chrome's on-device en-US model; install() needs a user gesture, so a real click. */
+export async function installModel(browser: Browser, url: string) {
+  const p: Page = await browser.newPage();
+  await p.goto(url);
+  await p.evaluate(() => {
+    const b = document.createElement("button");
+    b.id = "inst";
+    b.textContent = "install";
+    document.body.prepend(b);
+    b.onclick = () => { (window as any).__inst = (window as any).SpeechRecognition.install({ langs: ["en-US"], processLocally: true }).catch((e: any) => String(e)); };
+  });
+  await p.click("#inst");
+  const res = await p.evaluate(() => (window as any).__inst);
+  const status = await p.evaluate(() => (window as any).SpeechRecognition.available({ langs: ["en-US"], processLocally: true }));
+  await p.close();
+  return { install: res, status };
 }
