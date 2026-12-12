@@ -1,4 +1,4 @@
-import { MIN_CHROME, createTalker, installLocal, localStatus, pickedMicTrack } from "./speech.js";
+import { MIN_CHROME, createTalker, installLocal, localStatus } from "./speech.js";
 
 const IDLE_MS = 60_000; // a forgotten draft is saved (marked unsent) and the stand resets
 const SENT_MS = 2_500;
@@ -149,7 +149,7 @@ async function boot() {
   const status = await localStatus(cfg.lang);
   if (status === "available") {
     talker = createTalker({
-      track: await pickedMicTrack(),
+      track: (await /** @type {any} */ (window).__micTrack?.()) ?? null, // test switch (ptt-check): a fake mic; else Chrome's default mic
       lang: cfg.lang,
       hints: cfg.games.flatMap((g) => g.hints),
       debug: window.__debug ?? null, // set before the page loads to get the recognizer's event log

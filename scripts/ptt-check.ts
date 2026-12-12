@@ -1,6 +1,6 @@
 // Real-engine push-to-talk check in the installed Google Chrome (on-device model, installed first),
 // no mic and no human: the kiosk (?game=1) gets a fake mic (Web Audio stream through the
-// booth.mic hook) and scripted SPACE holds around clips from scripts/clips/
+// window.__micTrack test switch) and scripted SPACE holds around clips from scripts/clips/
 // (pwsh -nop -File scripts/clips.ps1). Checks the push-to-talk rules in CLAUDE.md:
 //   - talk before any hold never reaches the answer
 //   - release right after the last word still keeps that word (stop() flush), within 2 s
@@ -42,7 +42,7 @@ try {
     const w = window as any;
     w.__dbg = []; // the kiosk's recognizer event log (window.__debug), with page-clock times
     w.__debug = (m: string) => w.__dbg.push([Math.round(performance.now()), m]);
-    localStorage.setItem("booth.mic", "fake");
+    w.__micTrack = async () => { ensure(); return dest.stream.getAudioTracks()[0]; };
     let ctx: AudioContext, dest: MediaStreamAudioDestinationNode;
     // Steady low noise under the clips, like a mic in a hall (PTT_NOISE, default 0.02)
     const ensure = () => {

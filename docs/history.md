@@ -15,6 +15,10 @@ Firefox support and Chrome's cloud fallback were removed to keep the stand small
 - `speechStartTime`/`speechEndTime` sit on `SpeechRecognitionResult`; a session started at key-down has nothing to gate with them.
 - Chromium distro builds and other Chromium browsers are not supported: only Google Chrome is tested.
 
+## Mic picker removed (2026-12-12)
+
+The self-test once had a mic picker and level meter, added while chasing an unexplained Firefox real-mic failure. The system's sound settings already choose the input, so the stand uses Chrome's default mic.
+
 ## Kiosk UX sources (checked 2026-12-12)
 
 - Hold-to-talk with release as commit: https://interfacelineage.com/voice-messages

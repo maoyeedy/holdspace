@@ -11,6 +11,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - Kiosk: no text box, no instructions, no explanatory copy. The on-screen keys are the instruction; fix a signifier, don't add a sentence.
 - `lang` is `en-US`: Chrome's desktop on-device model is English only (`docs/versions.md`).
 - Test only on the installed stable Chrome; don't pin or matrix-test older versions. `MIN_CHROME` plus the runtime `available()` check is the contract.
+- The stand uses Chrome's default microphone; choosing a mic is the system's job, not the stand's.
 - Font is Onest (`public/fonts/`, self-hosted) on every page.
 
 ## Layout
@@ -19,9 +20,9 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - `src/server.ts` -- Bun server on `localhost` (a secure context, needed for speech) and the package `bin`. Appends entries to `<event>.jsonl` next to the event's `booth.toml`; never in the repo.
 - `public/` -- plain JavaScript, no build; served fresh from disk, so a reload picks up edits. Page logic lives in `.js` files, never inline `<script>`.
 - `public/speech.js` -- all Web Speech handling; `MIN_CHROME` is the version check. `app.js` the kiosk, `results.js` the reader.
-- `public/selftest.html` -- dev and troubleshooting page (browser check, mic picker and meter, sample recognition, event log). Not linked from the kiosk or the startup output.
+- `public/selftest.html` -- dev and troubleshooting page (browser check, model status, sample recognition, voice test with event log). Not linked from the kiosk or the startup output.
 - `scripts/` -- e2e, speech-check, ptt-check, all in the installed Google Chrome via puppeteer-core (`browsers.ts`). `clips.ps1` makes `scripts/clips/*.wav`.
-- `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/versions.md` -- why 142, platform and privacy findings, open questions.
+- `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/firefox.md` -- the removed Firefox and cloud paths, pros and cons; `docs/versions.md` -- why 142, platform and privacy findings, open questions.
 
 ## Commands
 
@@ -34,6 +35,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - One recognition session per hold: an open session hears talk before SPACE and puts it in the answer.
 - Release calls `stop()`; `onend` commits the last words; ENTER awaits that (`settled()`).
 - Only words said while SPACE is down are recorded. Releasing without ENTER keeps the draft; ENTER with nothing said sends nothing.
+- Test switches set before the page loads: `window.__debug` (recognizer event log) and `window.__micTrack` (fake mic for `ptt-check`). Nothing else uses them.
 - A lost window (`blur`, hidden page) counts as a key release.
 - `phrases` (game hints) are set on every session; they work on-device only, which is all the stand uses.
 - A new speech bug gets an e2e fake that reproduces it, failing on the old code first.

@@ -32,14 +32,11 @@
   </dl>
   <button id="setup-btn" type="button" hidden>Download the speech model</button>
 
-  <h2>1. Microphone</h2>
-  <dl><dt>device</dt><dd><select id="dev-pick"></select> <span id="dev">-</span></dd><dt>level</dt><dd><div class="meter"><i id="lvl"></i></div></dd><dt>verdict</dt><dd id="micv">talk normally: the bar should jump past half</dd></dl>
-
-  <h2>2. Recognition on a recorded sentence (no mic)</h2>
+  <h2>1. Recognition on a recorded sentence (no mic)</h2>
   <button class="t" id="sample-btn" type="button">Recognise the sample</button>
   <dl><dt>expected</dt><dd id="exp"></dd><dt>heard</dt><dd id="heard">-</dd><dt>score</dt><dd id="score">-</dd></dl>
 
-  <h2>3. Your voice</h2>
+  <h2>2. Your voice</h2>
   <div class="bar"><span id="said"></span> <span id="live"></span></div>
   <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
   <pre id="log"></pre>

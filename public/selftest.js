@@ -1,5 +1,5 @@
 // Self-test page logic (selftest.html).
-import { MIN_CHROME, chromeVersion, createTalker, installLocal, localStatus, pickedMicTrack } from "./speech.js";
+import { MIN_CHROME, chromeVersion, createTalker, installLocal, localStatus } from "./speech.js";
 const $ = (id) => document.getElementById(id);
 const log = (m) => { $("log").textContent = new Date().toLocaleTimeString() + "  " + m + "\n" + $("log").textContent; };
 const cfg = await (await fetch("/api/config")).json();
@@ -13,9 +13,7 @@ if (status === "downloadable" || status === "downloading") {
   $("setup-btn").onclick = async () => { log("installing..."); log("install -> " + await installLocal(cfg.lang)); location.reload(); };
 }
 let releasedAt = 0;
-const micTrack = await pickedMicTrack();
 const talker = status === "available" && createTalker({
-  track: micTrack,
   lang: cfg.lang,
   hints: cfg.games.flatMap((g) => g.hints),
   debug: (m) => log("ev " + m),
@@ -26,47 +24,7 @@ const talker = status === "available" && createTalker({
     if (s === "idle" && releasedAt) { $("lag").textContent = (performance.now() - releasedAt).toFixed(0) + " ms"; releasedAt = 0; }
   },
 });
-// --- 1. mic level: the same default device speech recognition uses
-(async () => {
-  try {
-    const track = micTrack ?? (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0];
-    const stream = new MediaStream([track]);
-    // device picker: the booth page uses the same choice (saved in this browser)
-    const pick = /** @type {HTMLSelectElement} */ ($("dev-pick"));
-    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
-    const saved = localStorage.getItem("booth.mic") ?? "";
-    pick.replaceChildren(new Option("browser default", ""), ...devs.map((d) => new Option(d.label || d.deviceId.slice(0, 8), d.deviceId)));
-    pick.value = devs.some((d) => d.deviceId === saved) ? saved : "";
-    pick.onchange = () => {
-      if (pick.value) localStorage.setItem("booth.mic", pick.value);
-      else localStorage.removeItem("booth.mic");
-      location.reload();
-    };
-    $("dev").textContent = track.label || "(unnamed)";
-    const ctx = new AudioContext();
-    const an = ctx.createAnalyser();
-    an.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(an);
-    const buf = new Float32Array(an.fftSize);
-    let peak = 0;
-    const tick = () => {
-      an.getFloatTimeDomainData(buf);
-      const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
-      const db = 20 * Math.log10(rms + 1e-9); // -60 dB silence .. 0 dB full scale
-      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
-      $("lvl").style.width = pct + "%";
-      peak = Math.max(peak * 0.995, pct);
-      $("micv").textContent = peak > 50 ? "mic OK (peak " + peak.toFixed(0) + "%)" : peak > 15 ? "quiet: move closer or raise the input volume" : "no signal: wrong device or muted?";
-      requestAnimationFrame(tick);
-    };
-    tick();
-  } catch (err) {
-    $("dev").textContent = "blocked: " + err.name;
-    $("micv").textContent = "allow the microphone for this site";
-  }
-})();
-
-// --- 2. a known sentence fed straight into recognition, to separate model problems from mic problems
+// --- a known sentence fed straight into recognition, to separate model problems from mic problems
 const EXPECTED = "I tried to make the seal jump off the poster and swim across the room";
 $("exp").textContent = EXPECTED;
 const words = (s) => s.toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);

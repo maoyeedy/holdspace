@@ -31,18 +31,6 @@ export function installLocal(lang) {
   return SR.install({ langs: [lang], processLocally: true });
 }
 
-/** The microphone picked on the self-test page (saved per browser), as a live track; null -> browser default. */
-export async function pickedMicTrack() {
-  const id = localStorage.getItem("booth.mic");
-  if (!id || !navigator.mediaDevices) return null;
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } });
-    return s.getAudioTracks()[0];
-  } catch {
-    return null; // device gone: fall back to the default mic
-  }
-}
-
 const join = (...parts) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
 
 /** @param {{ lang: string, hints?: string[], onText: Function, onState: Function, debug?: Function | null, track?: MediaStreamTrack | null }} args */

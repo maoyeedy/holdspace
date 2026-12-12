@@ -41,7 +41,8 @@ Every on-screen key can also be clicked. A draft left for 60 s is saved as unsen
 
 ## Troubleshooting
 
-Nothing heard, wrong mic or odd text: open `http://localhost:8787/selftest.html` in the same Chrome window. It checks the Chrome version and the speech model, lets you pick the microphone, and plays a sample sentence through the recogniser.
+- Wrong or silent microphone: set the default input in your system's sound settings (or Chrome's site settings for the microphone). The stand uses Chrome's default mic.
+- Nothing recognised or odd text: open `http://localhost:8787/selftest.html` in the same Chrome window. It checks the Chrome version and the speech model and plays a sample sentence through the recogniser.
 
 ## Develop
 
