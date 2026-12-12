@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type BoothPaths, parseConfig, resolveBooth, toCsv, toEntry } from "./lib.js";
+import { type BoothPaths, dataHome, parseConfig, resolveBooth, toCsv, toEntry, toToml, uniqueSlug } from "./lib.js";
 
 const cfg = parseConfig(await Bun.file(new URL("../booth.example.toml", import.meta.url)).text());
 const now = new Date("2026-12-11T13:00:00Z");
@@ -31,14 +31,35 @@ test("CSV quotes every cell so commas, quotes and newlines survive", () => {
   expect(csv).toBe('ts,game,question,text,unsent\n"t","g","q","say ""hi"", ok",""\n');
 });
 
-test("entries are saved next to the config; no argument is a demo saved to temp", () => {
-  const env = { example: "/repo/booth.example.toml", tmp: "/tmp/booth-demo" };
-  const cases: [string | undefined, boolean, object, BoothPaths][] = [
-    [undefined, false, env, { config: "/repo/booth.example.toml", dataDir: "/tmp/booth-demo", demo: true }],
-    ["/ev/demo-day", true, env, { config: "/ev/demo-day/booth.toml", dataDir: "/ev/demo-day", demo: false }],
-    ["/ev/demo-day/", true, env, { config: "/ev/demo-day/booth.toml", dataDir: "/ev/demo-day", demo: false }],
-    ["C:\\ev\\day.toml", false, env, { config: "C:\\ev\\day.toml", dataDir: "C:\\ev", demo: false }],
-    ["/ev/day.toml", false, { ...env, dataDir: "/override" }, { config: "/ev/day.toml", dataDir: "/override", demo: false }],
+test("entries are saved next to the config", () => {
+  const cases: [string, boolean, BoothPaths][] = [
+    ["/ev/demo-day", true, { config: "/ev/demo-day/booth.toml", dataDir: "/ev/demo-day" }],
+    ["/ev/demo-day/", true, { config: "/ev/demo-day/booth.toml", dataDir: "/ev/demo-day" }],
+    ["C:\\ev\\day.toml", false, { config: "C:\\ev\\day.toml", dataDir: "C:\\ev" }],
   ];
-  for (const [arg, isDir, e, want] of cases) expect(resolveBooth(arg, isDir, e as typeof env)).toEqual(want);
+  for (const [arg, isDir, want] of cases) expect(resolveBooth(arg, isDir)).toEqual(want);
+});
+
+test("with no folder, events live in the per-user config folder of each OS", () => {
+  const cases: [string, Record<string, string>, string][] = [
+    ["win32", { APPDATA: "C:/Users/a/AppData/Roaming" }, "C:/Users/a/AppData/Roaming/holdspace"],
+    ["darwin", {}, "/Users/a/Library/Application Support/holdspace"],
+    ["linux", {}, "/home/a/.config/holdspace"],
+    ["linux", { XDG_CONFIG_HOME: "/xdg" }, "/xdg/holdspace"],
+  ];
+  for (const [platform, env, want] of cases) expect(dataHome(platform, env, platform === "darwin" ? "/Users/a" : "/home/a")).toBe(want);
+});
+
+test("names become unique lowercase slugs", () => {
+  const cases: [string, string[], string][] = [
+    ["A Common Seal!", [], "a-common-seal"],
+    ["Seal", ["seal", "seal-2"], "seal-3"],
+    ["???", [], "game"],
+    ["Caf\u00e9 Demo", [], "cafe-demo"],
+  ];
+  for (const [text, taken, want] of cases) expect(uniqueSlug(text, taken, "game")).toBe(want);
+});
+
+test("a config saved by the setup page reads back unchanged", () => {
+  for (const c of [cfg, { ...cfg, games: [] }, { ...cfg, title: 'say "hi"\nnow' }]) expect(parseConfig(toToml(c))).toEqual(c);
 });

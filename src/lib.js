@@ -1,10 +1,10 @@
 // @ts-check
-import { parse } from "smol-toml";
+import { parse, stringify } from "smol-toml";
 
 /** @typedef {{ id: string, name: string, question: string, color: string, hints: string[] }} Game */
 /** @typedef {{ title: string, event: string, question: string, lang: string, games: Game[] }} Config */
 /** @typedef {{ ts: string, event: string, game: string | null, question: string, text: string, unsent?: boolean }} Entry */
-/** @typedef {{ config: string, dataDir: string, demo: boolean }} BoothPaths */
+/** @typedef {{ config: string, dataDir: string }} BoothPaths */
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -62,14 +62,37 @@ export function toCsv(entries) {
   return [head.join(","), ...rows].join("\n") + "\n";
 }
 
-/** Where the booth reads its config and writes entries. No arg: the example, saved to a temp dir.
- *  A folder: its booth.toml. A .toml file: that file. Entries go next to the config; DATA_DIR overrides.
- *  @param {string | undefined} arg @param {boolean} isDir
- *  @param {{ example: string, tmp: string, dataDir?: string }} env @returns {BoothPaths} */
-export function resolveBooth(arg, isDir, env) {
+/** Where a booth started on a folder or a .toml file reads its config and writes entries:
+ *  a folder means its booth.toml; entries go next to the config.
+ *  @param {string} arg @param {boolean} isDir @returns {BoothPaths} */
+export function resolveBooth(arg, isDir) {
   const join = (/** @type {string} */ d, /** @type {string} */ f) => d.replace(/[\\/]+$/, "") + "/" + f;
   const dirOf = (/** @type {string} */ p) => p.replace(/[\\/][^\\/]*$/, "") || ".";
-  const config = arg === undefined ? env.example : isDir ? join(arg, "booth.toml") : arg;
-  const dataDir = env.dataDir ?? (arg === undefined ? env.tmp : dirOf(config));
-  return { config, dataDir, demo: arg === undefined };
+  const config = isDir ? join(arg, "booth.toml") : arg;
+  return { config, dataDir: dirOf(config) };
+}
+
+/** The per-user folder that holds every event when holdspace starts with no folder.
+ *  @param {string} platform @param {Record<string, string | undefined>} env @param {string} home @returns {string} */
+export function dataHome(platform, env, home) {
+  if (platform === "win32") return (env.APPDATA ?? home + "/AppData/Roaming") + "/holdspace";
+  if (platform === "darwin") return home + "/Library/Application Support/holdspace";
+  return (env.XDG_CONFIG_HOME || home + "/.config") + "/holdspace";
+}
+
+/** A lowercase slug for ids and folder names, unique among taken; "" becomes fallback.
+ *  @param {string} text @param {Iterable<string>} taken @param {string} fallback @returns {string} */
+export function uniqueSlug(text, taken, fallback) {
+  const base = text.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || fallback;
+  const used = new Set(taken);
+  let slug = base;
+  for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+  return slug;
+}
+
+/** The booth.toml text for a config; parseConfig reads it back to the same config.
+ *  @param {Config} cfg @returns {string} */
+export function toToml(cfg) {
+  const { games, ...top } = cfg;
+  return stringify(games.length ? { ...top, game: games } : top) + "\n";
 }

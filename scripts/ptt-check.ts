@@ -29,7 +29,7 @@ for (const k of Object.keys(CLIPS)) b64[k] = (await readFile(join(clipDir, k + "
 const words = (s: string) => s.toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);
 const PORT = "8796";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-ptt-"));
-const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
+const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js"), dataDir], { env: { ...Bun.env, PORT }, stdout: "ignore" });
 await Bun.sleep(800);
 const browser = await launchBrowser(puppeteer);
 const fails: string[] = [];
@@ -107,7 +107,7 @@ try {
   const err = await error();
   if (err) console.log("kiosk error:", err);
   if (Bun.env.PTT_TRACE) for (const [t, m] of await dbg()) console.log(`  ${(t / 1000).toFixed(3)} s ${m}`); // every recognizer event
-  const files = await readdir(dataDir);
+  const files = (await readdir(dataDir)).filter((f) => f.endsWith(".jsonl"));
   const entry = files.length ? JSON.parse((await readFile(join(dataDir, files[0]!), "utf8")).trim().split("\n").at(-1)!).text ?? "" : "";
   console.log(`saved: "${entry}"`);
   const said = words(entry);

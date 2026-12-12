@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup -- holdspace</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body class="setup">
+<header class="top">
+  <p class="kicker">holdspace</p>
+  <div class="event-row" id="event-row" hidden>
+    <label for="event" class="label">Event</label>
+    <select id="event"></select>
+    <button type="button" class="ghost" id="new-event">New event</button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <nav class="go">
+    <a id="results" href="results.html" target="_blank">Results</a>
+    <a id="booth" class="primary" href="/" target="_blank">Open booth</a>
+  </nav>
+</header>
+
+<main class="sheet">
+  <label class="label" for="title">Title</label>
+  <input id="title" class="title" autocomplete="off" spellcheck="false">
+
+  <h2 class="label">Games</h2>
+  <div id="games" class="s-games"></div>
+
+  <div id="general" hidden>
+    <label class="label" for="question">Question</label>
+    <textarea id="question" class="question" rows="2"></textarea>
+  </div>
+
+  <p class="files" id="files"></p>
+</main>
+
+<template id="game-card">
+  <article class="s-card">
+    <div class="s-card-top">
+      <kbd class="num"></kbd>
+      <label class="swatch" title="Color"><input type="color" class="color"><span class="sr">Color</span></label>
+      <button type="button" class="remove" title="Remove game" aria-label="Remove game">&times;</button>
+    </div>
+    <input class="name" placeholder="Game name" autocomplete="off" aria-label="Game name">
+    <textarea class="q" rows="3" placeholder="What do you want to ask about it?" aria-label="Question"></textarea>
+    <input class="hints" placeholder="Words it may mishear, comma separated" autocomplete="off" aria-label="Hint words">
+    <p class="pending" hidden>Needs a name and a question to show on the booth.</p>
+  </article>
+</template>
+
+<script type="module" src="setup.js"></script>
+</body>
+</html>
