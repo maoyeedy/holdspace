@@ -21,7 +21,7 @@ function show() {
 
 function showFiles() {
   $("results").textContent = `Results (${state.entries})`;
-  $("files").replaceChildren(`Config: ${state.config}`, document.createElement("br"), `Entries: ${state.dataFile}`);
+  $("files").textContent = `Saved in ${state.folder}.`;
 }
 
 const complete = (g) => g.name.trim() && g.question.trim();

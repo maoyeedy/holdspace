@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join, extname, normalize, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { styleText } from "node:util";
 import { cardOf, dataHome, entriesName, isPath, parseConfig, resolveBooth, toCsv, toEntry, toToml, uniqueSlug } from "./lib.js";
 
 /** @typedef {import("./lib.js").Entry} Entry */
@@ -19,6 +20,11 @@ const USAGE = "usage: holdspace [event name | folder | file.toml]";
 // holdspace <name>       that event in the per-user folder, created if new
 // holdspace <folder>     an event folder of your own (has a / or starts with .), created if new
 // holdspace <file.toml>
+// Color only for a person at a terminal; NO_COLOR turns it off.
+const tty = process.stdout.isTTY && !process.env.NO_COLOR;
+/** @param {Parameters<typeof styleText>[0]} s @param {string} t */
+const paint = (s, t) => (tty ? styleText(s, t) : t);
+let isNew = false;
 const exists = (/** @type {string} */ p) => stat(p).then(() => true, () => false);
 const HOME = normalize(process.env.HOLDSPACE_HOME ?? dataHome(process.platform, process.env, homedir()));
 
@@ -37,10 +43,10 @@ async function askEvent() {
     process.exit(1);
   }
   const events = await listEvents();
-  if (events.length) console.log("events:\n" + events.map((e, i) => `  ${i + 1}  ${e}`).join("\n") + "\n");
+  if (events.length) console.log("\n" + paint("dim", "events") + "\n" + events.map((e, i) => `  ${paint("cyan", String(i + 1))}  ${e}`).join("\n") + "\n");
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   let answer = "";
-  while (!answer) answer = (await rl.question(events.length ? "event name, or a number above: " : "event name: ")).trim();
+  while (!answer) answer = (await rl.question(events.length ? "event name, or a number above: " : "\nevent name: ")).trim();
   rl.close();
   return events[Number(answer) - 1] ?? answer;
 }
@@ -73,7 +79,7 @@ if (isPath(arg)) {
     }
     await mkdir(full, { recursive: true });
     await copyFile(EXAMPLE, configPath, constants.COPYFILE_EXCL);
-    console.log(`created ${configPath} from the example\n`);
+    isNew = true;
   }
 } else {
   // An event name: its folder in HOME, named after it; a new one starts from the example cards.
@@ -83,13 +89,13 @@ if (isPath(arg)) {
     // A typed name that matches no event is often a typo: list the events and ask first.
     if (named !== undefined && process.stdin.isTTY) {
       const events = await listEvents();
-      if (events.length) console.log("events:\n" + events.map((e) => `  ${e}`).join("\n") + "\n");
+      if (events.length) console.log("\n" + paint("dim", "events") + "\n" + events.map((e) => `  ${e}`).join("\n") + "\n");
       if (!(await confirm(`"${arg}" is a new event. Create it? (y/N) `))) process.exit(0);
     }
     await mkdir(dir, { recursive: true });
     const text = toToml({ ...parseConfig(await readFile(EXAMPLE, "utf8")), title: arg });
     await writeFile(configPath, text, { flag: "wx" }); // never over an existing config
-    console.log(`new event: ${arg}\n`);
+    isNew = true;
   }
 }
 
@@ -134,7 +140,7 @@ async function writeConfig(config, text) {
 
 /** What the setup page shows: the config, where it is, how many answers. */
 async function setupState() {
-  return { cfg: live.cfg, config: live.config, dataFile: live.dataFile, entries: (await readEntries()).length };
+  return { cfg: live.cfg, folder: join(live.config, ".."), config: live.config, dataFile: live.dataFile, entries: (await readEntries()).length };
 }
 
 /** @type {Record<string, string>} */
@@ -201,7 +207,7 @@ const server = createServer(async (req, res) => {
       await load();
       return json(200, await setupState());
     }
-    const name = path === "/" ? "index.html" : path === "/setup" ? "setup.html" : decodeURIComponent(path.slice(1));
+    const name = path === "/" ? "index.html" : path === "/setup" || path === "/results" ? `${path.slice(1)}.html` : decodeURIComponent(path.slice(1));
     if (name.includes("..")) return res.writeHead(400).end("no");
     // Read fresh from disk on every request, so a reload picks up edits to public/.
     const body = await readFile(join(ROOT, "public", name)).catch(() => null);
@@ -215,24 +221,24 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(port, "localhost", () => ok(undefined)));
 const url = `http://localhost:${port}/`;
 
-// Startup banner: the event and its files, then the pages, then the per-card links.
-console.log(`${live.cfg.title}`);
-console.log(`  config   ${live.config}`);
-console.log(`  answers  ${live.dataFile}\n`);
-console.log(`setup    ${url}setup`);
-console.log(`booth    ${url}`);
-console.log(`results  ${url}results.html`);
+// Startup banner: the event, the pages to open, then where its files are.
+const pad = (/** @type {string} */ s) => s.padEnd(9);
+console.log(`\n  ${paint("bold", "holdspace")}  ${paint("dim", "-")}  ${paint("bold", live.cfg.title)}${isNew ? paint("green", "  (new event)") : ""}\n`);
+console.log(`  ${pad("setup")}${paint("cyan", `${url}setup`)}`);
+console.log(`  ${pad("booth")}${paint("cyan", url)}`);
+console.log(`  ${pad("results")}${paint("cyan", `${url}results`)}`);
 if (live.cfg.cards.length > 1) {
-  const w = Math.max(...live.cfg.cards.map((c) => c.id.length));
-  console.log("\none card per window:");
-  for (const c of live.cfg.cards) console.log(`  ${c.id.padEnd(w)}  ${url}?card=${c.id}`);
+  console.log(paint("dim", "\n  one card per window"));
+  for (const c of live.cfg.cards) console.log(`  ${pad(c.id.length < 9 ? c.id : c.id.slice(0, 8))}${paint("cyan", `${url}?card=${c.id}`)}`);
 }
+console.log(`\n  ${pad("folder")}${paint("dim", join(live.config, ".."))}`);
+console.log(paint("dim", `  ${pad("")}booth.toml, ${entriesName(live.cfg)}`) + "\n");
 
 // A person at a terminal gets the setup page; test runs (no terminal) open nothing.
 if (process.stdout.isTTY) {
   const page = `${url}setup`;
   const chrome = process.env.CHROME ?? (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "google-chrome");
   const child = spawn(chrome, [page], { stdio: "ignore", detached: true });
-  child.on("error", () => console.log(`\nopen ${page} in Google Chrome`));
+  child.on("error", () => console.log(`  open ${page} in Google Chrome\n`));
   child.unref();
 }
