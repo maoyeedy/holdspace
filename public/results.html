@@ -18,7 +18,7 @@
 <main class="screen">
   <p class="kicker">booth-feedback</p>
   <h1 id="h">Results</h1>
-  <p class="hint"><a href="/api/export.csv">download CSV</a> -- unsent drafts are in italics (timed out before ENTER)</p>
+  <p class="hint"><span id="mode" class="mode"></span><a href="/api/export.csv">download CSV</a> -- unsent drafts are in italics (timed out before ENTER)</p>
   <table><thead><tr><th>time</th><th>game</th><th>said</th></tr></thead><tbody id="rows"></tbody></table>
 </main>
 <script type="module" src="results.js"></script>

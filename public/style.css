@@ -41,6 +41,9 @@ h1 { margin: 0; font-size: 5vw; line-height: 1.05; font-weight: 800; letter-spac
 h1.big { font-size: 7vw; color: var(--accent); }
 .hint { margin: 0; color: var(--soft); font-size: 1.5vw; }
 .note { margin: 0; color: var(--soft); font-size: 1.15vw; }
+/* One word says where speech is recognised: local (the default) or in the cloud (the fallback). */
+.mode { margin-right: 0.7em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+body[data-mode="cloud"] .mode { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; }
 .error { margin: 0; color: #b3261e; font-weight: 700; font-size: 1.5vw; }
 a { color: inherit; }
 

@@ -1,6 +1,9 @@
 // End-to-end check of the kiosk flow with a fake SpeechRecognition (no mic needed).
 // bun run e2e [chrome|firefox]  -- starts its own server on a temp data dir and drives the installed
 // browser(s) through puppeteer-core; no argument runs both.
+// Modes beyond the flow itself: dead (a mic that fails every session), hidden (the tab hidden
+// while the key is down), mic (the picked mic changes), fallback (no local model: cloud in
+// Chrome, the setup screen in Firefox). E2E_MODES=a,b runs only those modes.
 import puppeteer from "puppeteer-core";
 import { launchBrowser, type Which } from "./browsers";
 import { mkdtemp } from "node:fs/promises";
@@ -9,7 +12,7 @@ import { join } from "node:path";
 
 const browsers: Which[] = Bun.argv[2] ? [Bun.argv[2] as Which] : ["chrome", "firefox"];
 const PORT = "8799";
-const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", click: "tap tap seal", early: "ride the seal" };
+const want = { warm: "make it swim backwards", growing: "first thought second thought", cloud: "let me ride the coaster", fallback: "let me ride the coaster", click: "tap tap seal", early: "ride the seal" };
 let failed = false;
 const sleep = (ms: number) => Bun.sleep(ms);
 for (const which of browsers) {
@@ -20,7 +23,12 @@ await sleep(800);
 const pinnedOk: string[] = [];
 let longOk = false;
 // warm is Firefox's session shape; early is Chrome's on-device one (talk before the key)
-const modes = ["growing", "cloud", "pinned", "click", "long", which === "firefox" ? "warm" : "early"] as const;
+// E2E_MODES=a,b runs only those modes (the totals are checked on a full run only)
+const only = Bun.env.E2E_MODES?.split(",");
+const all = ["growing", "cloud", "pinned", "click", "long", "dead", "hidden", "mic", "fallback", which === "firefox" ? "warm" : "early"] as const;
+const modes = (only ? all.filter((m) => only.includes(m)) : all) as typeof all;
+const labels: string[] = []; // <mode>=<text of the #mode label>
+const guards: Record<string, boolean> = {};
 for (const mode of modes) {
 const browser = await launchBrowser(puppeteer, which);
 const page = await browser.newPage();
@@ -28,6 +36,18 @@ page.on("pageerror", (e) => console.log("pageerror", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("console", m.text()));
 await page.evaluateOnNewDocument((mode) => {
   const R = (t, f) => Object.assign([{ transcript: t }], { isFinal: f });
+  if (mode === "mic") {
+    // a picked mic (booth.mic) as bare tracks: counted when fetched and when stopped
+    const w = window as any;
+    localStorage.setItem("booth.mic", "fake");
+    w.__gum = 0;
+    w.__stopped = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      w.__gum++;
+      const track = { readyState: "live", stop() { w.__stopped++; }, addEventListener() {} };
+      return { getAudioTracks: () => [track] };
+    };
+  }
   class Warm {
     // one long session: chatter before the key, words while held, chatter after
     static async available() { return "available"; }
@@ -46,10 +66,10 @@ await page.evaluateOnNewDocument((mode) => {
     // Firefox shape: one growing non-final result; the last word is withheld until the next
     // word or stop() ends the stream (Mozilla D324701)
     static async available() { return "available"; }
-    start() { this.heard = []; (window as any).__rec = this; this.onstart?.(); }
+    start() { this.heard = []; this.stops = 0; (window as any).__starts = ((window as any).__starts ?? 0) + 1; (window as any).__rec = this; this.onstart?.(); }
     speak(t) { this.heard.push(...t.split(" ")); this.onresult?.({ resultIndex: 0, results: [R(this.heard.slice(0, -1).join(" "), false)] }); }
-    stop() { setTimeout(() => { if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [R(this.heard.join(" "), true)] }); this.onend?.(); }, 200); }
-    abort() { setTimeout(() => this.onend?.(), 10); }
+    stop() { this.stops++; setTimeout(() => { if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [R(this.heard.join(" "), true)] }); this.onend?.(); }, 200); }
+    abort() { this.stops++; setTimeout(() => this.onend?.(), 10); }
   }
   class Cloud {
     start() { this.onstart?.(); this._t = [setTimeout(() => this.onresult?.({ resultIndex: 0, results: [R("let me ride", false)] }), 100)]; }
@@ -68,8 +88,88 @@ await page.evaluateOnNewDocument((mode) => {
     abort() { this.live = false; setTimeout(() => this.onend?.(), 10); }
   }
   (window as any).__say = (t, late) => (window as any).__early?.live && (window as any).__early.say(t, late);
-  (window as any).SpeechRecognition = mode === "early" ? Early : mode === "warm" ? Warm : mode === "growing" || mode === "long" ? Growing : Cloud;
+  class Dead {
+    // a mic that fails every session (unplugged, blocked): error then end, again and again
+    static async available() { return "available"; }
+    start() { (window as any).__starts = ((window as any).__starts ?? 0) + 1; setTimeout(() => { this.onerror?.({ error: "audio-capture" }); this.onend?.(); }, 10); }
+    stop() {} abort() {}
+  }
+  const SR = mode === "early" ? Early : mode === "warm" ? Warm : mode === "dead" ? Dead : mode === "growing" || mode === "long" || mode === "hidden" || mode === "mic" ? Growing : Cloud;
+  if (mode === "fallback") SR.available = async () => "unavailable"; // the model can't be used: cloud is the only way
+  (window as any).SpeechRecognition = SR;
 }, mode);
+if (mode === "dead") {
+  // a mic that fails every session: the session is retried a few times with a growing wait,
+  // then left alone until the next key-down (Firefox: also while the question stands open)
+  await page.goto(`http://localhost:${PORT}/?game=1`);
+  await page.waitForFunction(() => !document.getElementById("ask")!.hidden, { timeout: 15000 });
+  await page.keyboard.down("Space");
+  await sleep(6000);
+  const first = await page.evaluate(() => (window as any).__starts);
+  await page.keyboard.up("Space");
+  await page.keyboard.down("Space"); // the next key-down tries again
+  await sleep(6000);
+  guards.dead = await page.evaluate((first) => (window as any).__starts === first + 4 && !document.getElementById("error")!.hidden, first);
+  console.log("     session starts while the mic fails:", first, "then 4 more");
+  await page.keyboard.up("Space");
+  await browser.close();
+  continue;
+}
+if (mode === "hidden") {
+  // a tab hidden while the key is down: the key counts as released, no session stays open
+  await page.goto(`http://localhost:${PORT}/?game=1`);
+  await sleep(300);
+  await page.keyboard.down("Space");
+  await sleep(300);
+  await page.evaluate(() => (window as any).__rec.speak("words said while held"));
+  await sleep(200);
+  const starts = await page.evaluate(() => (window as any).__starts);
+  await page.evaluate(() => {
+    Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => true });
+    Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await sleep(500);
+  guards.hidden = await page.evaluate((starts) => {
+    const w = window as any;
+    return !document.body.classList.contains("holding") && w.__rec.stops >= 1 && (w.__starts ?? 0) === starts;
+  }, starts);
+  await page.keyboard.up("Space");
+  await browser.close();
+  continue;
+}
+if (mode === "mic") {
+  // the mic picked on the self-test is fetched again when devices change, the old track
+  // stops, and Firefox's warm session moves to the new one
+  await page.goto(`http://localhost:${PORT}/?game=1`);
+  await sleep(300);
+  const fetched = await page.evaluate(() => (window as any).__gum);
+  await page.evaluate(() => navigator.mediaDevices.dispatchEvent(new Event("devicechange")));
+  await sleep(400);
+  guards.mic = await page.evaluate((fetched, firefox) => {
+    const w = window as any;
+    return w.__gum === fetched + 1 && w.__stopped >= 1 && (w.__starts ?? 0) === (firefox ? 2 : 0);
+  }, fetched, which === "firefox");
+  await page.keyboard.down("Space");
+  await sleep(300);
+  await page.evaluate(() => (window as any).__rec.speak("fresh mic words"));
+  await sleep(200);
+  await page.keyboard.up("Space");
+  await sleep(400);
+  const heard = await page.evaluate(() => document.getElementById("said")!.textContent);
+  guards.mic &&= heard === "fresh mic words";
+  await page.keyboard.press("Escape");
+  await browser.close();
+  continue;
+}
+if (mode === "fallback" && which === "firefox") {
+  // no local model and no cloud recognizer: the setup screen, not a kiosk that fails on every hold
+  await page.goto(`http://localhost:${PORT}/?game=2`);
+  await sleep(300);
+  guards.fallback = await page.evaluate(() => document.body.dataset.screen === "setup" && document.getElementById("setup-msg")!.textContent !== "");
+  await browser.close();
+  continue;
+}
 if (mode === "click") {
   // mouse/touchpad only: click a card, press and hold the on-screen SPACE key, click ENTER
   await page.goto(`http://localhost:${PORT}/`);
@@ -171,6 +271,7 @@ if (mode === "growing") {
 await page.goto(`http://localhost:${PORT}/`);
 await sleep(200);
 await page.keyboard.press(mode === "warm" ? "1" : "2");
+labels.push(mode + "=" + (await page.evaluate(() => document.getElementById("mode")!.textContent)));
 await sleep(300);
 await page.keyboard.down("Space");
 await sleep(500);
@@ -180,17 +281,32 @@ await sleep(2500);
 await browser.close();
 }
 const entries = (await Bun.file(join(dataDir, "2026-12-11-demo-day.jsonl")).text().catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l).text);
-for (const [mode, text] of Object.entries(want).filter(([m]) => (modes as readonly string[]).includes(m))) {
+// every fake but the cloud one has a local model; the label on the kiosk says which mode runs
+const cloudModes = ["cloud", "fallback"];
+for (const l of labels) {
+  const [m, text] = l.split("=");
+  const ok = text === (cloudModes.includes(m!) ? "cloud" : "local");
+  failed ||= !ok;
+  console.log(ok ? "ok  " : "FAIL", "mode label", l);
+}
+for (const [g, ok] of Object.entries(guards)) {
+  failed ||= !ok;
+  console.log(ok ? "ok  " : "FAIL", g);
+}
+for (const [mode, text] of Object.entries(want).filter(([m]) => (modes as readonly string[]).includes(m) && !(m === "fallback" && which === "firefox"))) {
   const ok = entries.includes(text);
   failed ||= !ok;
   console.log(ok ? "ok  " : "FAIL", mode, JSON.stringify(text));
 }
 const pinnedWant = "ask|Sent -- thank you! Hold SPACE to say more.";
-if (!pinnedOk.every((p) => p === pinnedWant) || pinnedOk.length !== 2) { failed = true; console.log("FAIL pinned", pinnedOk); }
-else console.log("ok   pinned stays on the question");
-if (!longOk) { failed = true; console.log("FAIL long answer leaves the page"); }
-else console.log("ok   long answer stays on the page");
-if (entries.length !== 6) { failed = true; console.log("FAIL entries", entries); }
+if (!only) {
+  if (!pinnedOk.every((p) => p === pinnedWant) || pinnedOk.length !== 2) { failed = true; console.log("FAIL pinned", pinnedOk); }
+  else console.log("ok   pinned stays on the question");
+  if (!longOk) { failed = true; console.log("FAIL long answer leaves the page"); }
+  else console.log("ok   long answer stays on the page");
+  const saving = 6 + ((modes as readonly string[]).includes("fallback") && which === "chrome" ? 1 : 0);
+  if (entries.length !== saving) { failed = true; console.log("FAIL entries", entries); }
+}
 server.kill();
 await server.exited;
 }

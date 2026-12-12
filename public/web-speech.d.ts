@@ -1,6 +1,10 @@
 // Types the browser ships but TypeScript's DOM lib leaves out (Web Speech recognition, unprefixed
 // and on-device parts). Only what public/*.js uses. Spec: https://webaudio.github.io/web-speech-api/
 interface SpeechRecognitionErrorEvent extends Event { readonly error: string; readonly message: string }
+// Chrome 153+: when the recognised speech started and ended, in seconds on the session's audio
+// timeline (0 at its first audio frame). Optional because Firefox has neither.
+interface SpeechRecognitionResult { speechStartTime?: number; speechEndTime?: number }
+interface SpeechRecognitionAlternative { speechStartTime?: number; speechEndTime?: number }
 declare class SpeechRecognitionPhrase { constructor(phrase: string, boost?: number) }
 interface SpeechRecognitionOptions { langs: string[]; processLocally: boolean }
 declare class SpeechRecognition extends EventTarget {
@@ -22,4 +26,5 @@ declare class SpeechRecognition extends EventTarget {
   static available(o: SpeechRecognitionOptions): Promise<"unavailable" | "downloadable" | "downloading" | "available">;
   static install(o: SpeechRecognitionOptions): Promise<boolean>;
 }
-interface Window { SpeechRecognition?: typeof SpeechRecognition; webkitSpeechRecognition?: typeof SpeechRecognition }
+// __debug: set before the page loads (scripts/ptt-check.ts) to receive the recognizer's event log
+interface Window { SpeechRecognition?: typeof SpeechRecognition; webkitSpeechRecognition?: typeof SpeechRecognition; __debug?: (msg: string) => void }
