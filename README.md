@@ -4,14 +4,14 @@ Spoken feedback for playtests and demo days. Visitors hold SPACE and talk; you r
 
 ![Holding SPACE: the words appear as they are said, then ENTER sends them](docs/images/answer.webp)
 
-No speech model of its own: it uses Chrome's built-in [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API) in on-device mode, so recognition runs on the computer and no audio is kept or sent.
+It uses Chrome's built-in [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API) in on-device mode, so recognition runs locally and no audio is kept or sent.
 
 ## Requirements
 
 - [Node.js](https://nodejs.org) 22.12+
-- Google Chrome 142+, the first release with on-device speech recognition (`processLocally`) and card hints (`phrases`); it downloads the model on first run
+- Google Chrome 142+
 
-Chrome's on-device model is English only for now.
+Chrome's on-device model is [English only](docs/chrome.md) for now.
 
 ## Run
 
