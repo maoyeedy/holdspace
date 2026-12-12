@@ -11,7 +11,7 @@
     "src/lib.js",
     "public",
     "!public/tsconfig.json",
-    "!public/web-speech.d.js",
+    "!public/web-speech.d.ts",
     "booth.example.toml"
   ],
   "type": "module",
