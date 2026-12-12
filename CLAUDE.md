@@ -47,7 +47,7 @@ What the visitor feels is decided here, not in the CSS. Each rule below fixed a 
 
 From the first real demo day (2026-12-11): visitors read the text box as "type here", and long answers spilled below it and off the page. The stand is voice only on purpose: talk first-thought, not weigh words.
 
-- **No text box, no instructions.** The on-screen keys are the instruction: one wide SPACE key (mic glyph, "hold to talk"), centred, going down with the real key and reading "listening" while held. ENTER and ESC appear only once there is text. Don't add explanatory copy ("voice only", "press SPACE to ..."); fix the signifier instead.
+- **No text box, no instructions.** The on-screen keys are the instruction: one wide SPACE key (mic glyph, "hold to talk"), centred, going down with the real key and reading "listening" while held. ENTER and ESC appear only once there is text. No back link: ESC on an empty question, a send, or the idle reset returns to the picker. Don't add explanatory copy ("voice only", "press SPACE to ..."); fix the signifier instead.
 - **Words flow as captions**, not in a box: interim words lighter, a caret while held, the newest line kept in view and older lines faded out at the top (`.bar` scrolls itself in `render()`). The question shrinks once there is text. e2e `long` guards this.
 - **One unprompted motion**: the idle SPACE key dips every few seconds so a passer-by sees what to press; off under reduced motion.
 - **Screens use `#id:not([hidden])`** when they set `display`: an id selector beats `.screen[hidden]` and shows the screen before boot.

@@ -187,16 +187,5 @@ body.has-text:not(.holding) .send { opacity: 1; pointer-events: auto; }
   kbd.space, .words::after { animation: none !important; }
 }
 
-.back {
-  position: fixed;
-  top: 3vh;
-  left: 3vw;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 1.3vw;
-  color: var(--soft);
-  cursor: pointer;
-}
 select { font: inherit; font-size: 0.9em; padding: 0.2em 0.4em; border-radius: 0.4em; }
 button#setup-btn { align-self: flex-start; font: inherit; font-size: 1.6vw; padding: 0.8em 1.4em; border-radius: 0.6em; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; }

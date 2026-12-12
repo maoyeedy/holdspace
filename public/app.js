@@ -60,7 +60,6 @@ function ask(g) {
   setAccent(g?.color);
   $("game-name").textContent = g ? g.name : cfg.title;
   $("question").textContent = g ? g.question : cfg.question;
-  $("back").hidden = Boolean(pinned) || cfg.games.length < 2;
   $("placeholder").textContent = PLACEHOLDER;
   document.body.classList.remove("just-sent");
   $("error").hidden = true;
@@ -180,8 +179,6 @@ async function boot() {
   renderGames();
   home();
 }
-
-$("back").onclick = home;
 
 // Click fallback: the on-screen keys work with a mouse or touchpad too. They never take focus,
 // so the physical keys keep going to the page (no double send from a focused button).
