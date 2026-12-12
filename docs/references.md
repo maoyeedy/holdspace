@@ -2,7 +2,7 @@
 
 Sources behind the speech code; UX sources are in `docs/design.md`, Chrome version findings in `docs/chrome.md`. Links were checked live on 2026-12-11. Prefer the engine's own sources over blog posts.
 
-### Firefox on-device recognition (support removed; tag firefox-cloud-2026-12-12)
+### Firefox on-device recognition (support removed; branch dev/firefox)
 
 - Design notes: lifetimes, start sequence, prefs, testing: https://github.com/mozilla-firefox/firefox/blob/main/dom/media/docs/SpeechRecognition.md
 - Source, cross-referenced (fast symbol search, e.g. `SpeechRecognitionParent::ProcessAudioStreaming`): https://searchfox.org/mozilla-central/source/dom/media/webspeech/recognition

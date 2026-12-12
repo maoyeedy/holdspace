@@ -1,6 +1,6 @@
 # Firefox
 
-The stand runs on Google Chrome's on-device recognizer only. Firefox support and Chrome's cloud fallback were removed on 2026-12-12 to keep one browser, one path and one requirement. The last code with both is tag `firefox-cloud-2026-12-12`; its CLAUDE.md holds every Firefox finding in detail. Sources below were checked 2026-12-12 (Mozilla release notes, Bugzilla, Mozilla Support, NVIDIA model cards) unless marked as our own testing.
+The stand runs on Google Chrome's on-device recognizer only. Firefox support and Chrome's cloud fallback were removed on 2026-12-12 to keep one browser, one path and one requirement. The last code with both is branch `dev/firefox`; its CLAUDE.md holds every Firefox finding in detail. Sources below were checked 2026-12-12 (Mozilla release notes, Bugzilla, Mozilla Support, NVIDIA model cards) unless marked as our own testing.
 
 ## Why not Firefox (yet)
 
@@ -47,7 +47,7 @@ What would change this: a non-English event. Firefox 160+ recognises up to 40 la
 
 1. Check the reason holds: a non-English event, or Firefox by voice on the event laptop as good as Chrome.
 2. Check the language is in the transcription-ready or broad-coverage tiers and test it by voice; Mandarin quality is the weakest of the large languages.
-3. Restore from tag `firefox-cloud-2026-12-12` (speech handling with the warm session, kiosk boot, e2e fakes, ptt-check and speech-check browser switch), drop `dropStrayI` only if Bug 2072639 is fixed.
+3. Restore from branch `dev/firefox` (speech handling with the warm session, kiosk boot, e2e fakes, ptt-check and speech-check browser switch), drop `dropStrayI` only if Bug 2072639 is fixed.
 4. Voice test in both browsers before an event.
 
 ## Unknown

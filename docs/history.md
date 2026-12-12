@@ -4,7 +4,7 @@ Why the code is the way it is. Not instructions: CLAUDE.md is.
 
 ## 2026-12-12: Google Chrome only, on-device only
 
-Firefox support and Chrome's cloud fallback were removed to keep the stand small. Chrome's on-device recognition was clearly better than Firefox 162's by voice. The last commit with both is tag `firefox-cloud-2026-12-12`; its CLAUDE.md records every Firefox finding (warm sessions, withheld last word, stray "I", first word clipped by a session per hold).
+Firefox support and Chrome's cloud fallback were removed to keep the stand small. Chrome's on-device recognition was clearly better than Firefox 162's by voice. The last commit with both is branch `dev/firefox`; its CLAUDE.md records every Firefox finding (warm sessions, withheld last word, stray "I", first word clipped by a session per hold).
 
 ## Chrome findings that still shape the code
 

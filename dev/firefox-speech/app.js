@@ -1,5 +1,5 @@
 // Firefox on-device speech test for any language: ?lang=ja-JP (default zh-CN). Dev only, not
-// part of the stand (docs/firefox.md). Patterns from tag firefox-cloud-2026-12-12 (public/speech.js):
+// part of the stand (docs/firefox.md). Patterns from branch dev/firefox (public/speech.js):
 // install() needs a user click; processLocally = true; one session per hold;
 // release calls stop() because Firefox withholds the last word until the stream ends;
 // a stray trailing "I" may appear after stop() (logged, not filtered here).
