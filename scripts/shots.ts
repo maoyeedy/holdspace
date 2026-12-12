@@ -1,7 +1,8 @@
 // README screenshots from fixed lorem ipsum: the setup page (cards and answers) and the kiosk
 // picker, for 2, 3, 4 and 8 cards, and answer.webp: on a card's question, a visitor holds SPACE while
-// words stream in, and sends. Same seed, same text, so a rerun only shows layout changes.
-// Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp for answer.webp.
+// words stream in, and sends. Same seed, same text, so a rerun only shows layout changes. The clip is
+// also written as answer.webm, answer.mp4 and answer.gif: Telegram plays the MP4 and converts the GIF.
+// Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp, libvpx and x264.
 import puppeteer from "puppeteer-core";
 import { launchBrowser } from "./browsers";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -31,9 +32,10 @@ const words = (n: number) => Array.from({ length: n }, () => WORDS[int(0, WORDS.
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const sentence = (lo: number, hi: number, end = ".") => cap(words(int(lo, hi))) + end;
 
-/** Records the answer flow at 1280x720 into an animated WebP: frames are screenshots with their
- *  real timing, joined by ffmpeg. The fake recognizer shows words as they are "said". */
-async function record(page: any, out: string) {
+/** Records the answer flow at 1280x720 into an animated WebP and the same clip as WebM, MP4 and
+ *  GIF: frames are screenshots with their real timing, joined by ffmpeg. The fake recognizer shows
+ *  words as they are "said". A `base` of `answer` writes answer.webp/.webm/.mp4/.gif. */
+async function record(page: any, base: string) {
   await page.setViewport({ width: 1280, height: 720 });
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
@@ -66,8 +68,16 @@ async function record(page: any, out: string) {
   await shoot;
   const list = frames.map((f, i) => `file '${f.file.replaceAll("\\", "/")}'\nduration ${(((frames[i + 1]?.t ?? f.t + 100) - f.t) / 1000).toFixed(3)}`).join("\n");
   await writeFile(join(dir, "list.txt"), list + `\nfile '${frames.at(-1)!.file.replaceAll("\\", "/")}'\n`);
-  const ff = Bun.spawnSync(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", "fps=15", "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "80", "-loop", "0", out]);
-  if (ff.exitCode !== 0) throw new Error(ff.stderr.toString());
+  const input = ["-f", "concat", "-safe", "0", "-i", join(dir, "list.txt")];
+  const ff = (args: string[], out: string) => {
+    const p = Bun.spawnSync(["ffmpeg", "-y", "-loglevel", "error", ...input, ...args, "-an", out]);
+    if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+  };
+  ff(["-vf", "fps=15", "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "80", "-loop", "0"], `${base}.webp`);
+  // Telegram plays MP4 (H.264) and converts GIF to it; WebM VP9 is there to test whether it plays
+  ff(["-vf", "fps=15", "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-crf", "30", "-b:v", "0"], `${base}.webm`);
+  ff(["-vf", "fps=15", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "slow", "-movflags", "+faststart"], `${base}.mp4`);
+  ff(["-vf", "fps=15,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse", "-loop", "0"], `${base}.gif`);
   if (Bun.env.KEEP_FRAMES) console.log(dir);
   else await rm(dir, { recursive: true, force: true });
 }
@@ -112,7 +122,7 @@ for (const n of COUNTS) {
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
   await page.screenshot({ path: join(OUT, `kiosk-${n}.png`) });
-  if (n === 3) await record(page, join(OUT, "answer.webp"));
+  if (n === 3) await record(page, join(OUT, "answer"));
   await page.close();
   server.kill();
   await server.exited;
