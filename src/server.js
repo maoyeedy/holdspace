@@ -45,7 +45,16 @@ async function askEvent() {
   return events[Number(answer) - 1] ?? answer;
 }
 
-const arg = process.argv[2] ?? (await askEvent());
+/** Asks a yes/no question at the terminal. @param {string} q */
+async function confirm(q) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const yes = /^y(es)?$/i.test((await rl.question(q)).trim());
+  rl.close();
+  return yes;
+}
+
+const named = process.argv[2];
+const arg = named ?? (await askEvent());
 if (arg.startsWith("-")) {
   console.error(USAGE);
   process.exit(1);
@@ -71,6 +80,12 @@ if (isPath(arg)) {
   const dir = join(HOME, uniqueSlug(arg, [], "event"));
   configPath = join(dir, "booth.toml");
   if (!(await exists(configPath))) {
+    // A typed name that matches no event is often a typo: list the events and ask first.
+    if (named !== undefined && process.stdin.isTTY) {
+      const events = await listEvents();
+      if (events.length) console.log("events:\n" + events.map((e) => `  ${e}`).join("\n") + "\n");
+      if (!(await confirm(`"${arg}" is a new event. Create it? (y/N) `))) process.exit(0);
+    }
     await mkdir(dir, { recursive: true });
     const text = toToml({ ...parseConfig(await readFile(EXAMPLE, "utf8")), title: arg });
     await writeFile(configPath, text, { flag: "wx" }); // never over an existing config
@@ -79,7 +94,17 @@ if (isPath(arg)) {
 }
 
 /** The event this run serves: its config file, its config, its entries file. */
-const live = { config: configPath, dataFile: "", /** @type {Config} */ cfg: parseConfig(await readFile(configPath, "utf8")) };
+/** @type {Config} */
+let startCfg;
+try {
+  startCfg = parseConfig(await readFile(configPath, "utf8"));
+} catch (err) {
+  // A broken booth.toml is never replaced: say which file and what is wrong, then stop.
+  console.error(`${configPath}\n  ${err instanceof Error ? err.message.replace(/\n/g, "\n  ") : err}`);
+  if (await exists(configPath + ".bak")) console.error(`\nthe version before the last edit is in ${configPath}.bak`);
+  process.exit(1);
+}
+const live = { config: configPath, dataFile: "", cfg: startCfg };
 live.dataFile = join(configPath, "..", entriesName(live.cfg));
 
 async function load() {
