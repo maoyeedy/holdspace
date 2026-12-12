@@ -5,8 +5,11 @@ import { join, normalize, resolve } from "node:path";
 import { type Entry, parseConfig, resolveBooth, toCsv, toEntry } from "./lib";
 
 const ROOT = join(import.meta.dir, "..");
-// bun start [folder | file.toml]: entries are saved next to the config, never in this repo.
-const arg = Bun.argv[2] === undefined ? undefined : resolve(Bun.argv[2]);
+// bun start [folder | file.toml] [--open]: entries are saved next to the config, never in this repo.
+const argv = Bun.argv.slice(2);
+const open = argv.includes("--open"); // also launch the booth in a Chrome incognito window
+const first = argv.find((a) => a !== "--open");
+const arg = first === undefined ? undefined : resolve(first);
 // Anything not named *.toml is an event folder, created if new.
 const isDir = arg !== undefined && ((await stat(arg).catch(() => null))?.isDirectory() === true || !arg.endsWith(".toml"));
 const booth = resolveBooth(arg, isDir, { example: join(ROOT, "booth.example.toml"), tmp: join(tmpdir(), "booth-feedback-demo"), dataDir: Bun.env.DATA_DIR });
@@ -77,3 +80,15 @@ if (cfg.games.length > 1) {
   console.log("\none game per kiosk (?game=<id> or ?game=<index>):");
   for (const g of cfg.games) console.log(`  ${g.id.padEnd(w)}  ${server.url}?game=${g.id}`);
 }
+
+// Private windows start clean for each event, but forget the mic permission and the picked mic:
+// allow the mic again (and re-pick it in the self-test) after every launch.
+const win = process.platform === "win32";
+const chrome = Bun.env.CHROME ?? (win ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : (Bun.which("google-chrome") ?? "google-chrome"));
+const firefox = Bun.env.FIREFOX ?? (win ? "C:/Program Files/Mozilla Firefox/firefox.exe" : (Bun.which("firefox") ?? "firefox"));
+const url = server.url.href;
+console.log("\nopen in a private window:");
+console.log(`  chrome   "${chrome}" --incognito ${url}`);
+console.log(`  firefox  "${firefox}" --private-window ${url}`);
+if (open) Bun.spawn([chrome, "--incognito", url], { stdout: "ignore", stderr: "ignore" }).unref();
+else console.log("  (bun start <folder> --open launches the Chrome one)");

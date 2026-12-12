@@ -35,6 +35,8 @@ Before the event, in a normal Firefox window:
 
 At the booth: `firefox --kiosk http://localhost:8787` (Alt+F4 exits).
 
+The startup lines also print commands that open the booth in a Chrome incognito or Firefox private window; `bun start <folder> --open` runs the Chrome one. A private window forgets the mic permission and the picked mic, so allow the mic (and re-pick it in the self-test) after each launch.
+
 Two modes, same server:
 
 - `http://localhost:8787` -- picker: choose the game, talk, a thank-you screen, back to the picker (SPACE on the thank-you screen goes back to the same question).

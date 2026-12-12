@@ -6,7 +6,7 @@ set shell := ["bash", "-cu"]
 default:
     @just --list
 
-# Booth server on http://localhost:8787: event folder or .toml (none = demo, saved to temp)
+# Booth server on http://localhost:8787: event folder or .toml (none = demo, saved to temp); --open = Chrome incognito
 [no-exit-message]
 [positional-arguments]
 run *booth:
