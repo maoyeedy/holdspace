@@ -73,6 +73,8 @@ function ask(g) {
 function render(said, live) {
   $("said").textContent = said;
   $("live").textContent = live ? (said ? " " : "") + live : "";
+  const bar = $("bar");
+  bar.scrollTop = bar.scrollHeight; // newest words stay in view; older ones fade out at the top
   const has = Boolean(said || live);
   $("placeholder").hidden = has;
   document.body.classList.toggle("has-text", has);
@@ -143,7 +145,7 @@ function showError(msg) {
 const ERRORS = {
   "not-allowed": "The microphone is blocked. Please tell the person at the booth.",
   "audio-capture": "No microphone found. Please tell the person at the booth.",
-  network: "Speech service unreachable. You can still type.",
+  network: "Speech service unreachable. Please tell the person at the booth.",
   "language-not-supported": "Speech model missing. Please tell the person at the booth.",
 };
 

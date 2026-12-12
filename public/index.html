@@ -18,13 +18,16 @@
   <button id="back" class="back" type="button" hidden>&larr; other game</button>
   <p class="kicker" id="game-name"></p>
   <h1 id="question"></h1>
-  <div id="bar" class="bar" aria-live="polite"><span id="said"></span><span id="live"></span><span id="placeholder">anything goes -- a wish, a gripe, a weird idea</span></div>
+  <p id="placeholder" class="placeholder">anything goes -- a wish, a gripe, a weird idea</p>
+  <div id="bar" class="bar" role="log" aria-live="polite"><p class="words"><span id="said"></span><span id="live"></span></p></div>
   <div class="keys">
-    <button class="key" id="k-talk" type="button" tabindex="-1"><kbd class="space">SPACE</kbd><span>hold to talk</span></button>
-    <button class="key" id="k-send" type="button" tabindex="-1"><kbd>ENTER</kbd><span>send</span></button>
     <button class="key small" id="k-clear" type="button" tabindex="-1"><kbd>ESC</kbd><span>start over</span></button>
+    <button class="key talk" id="k-talk" type="button" tabindex="-1" aria-label="Hold to talk">
+      <kbd class="space"><svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span class="talk-label">hold to talk</span><span class="talk-live">listening</span></kbd>
+    </button>
+    <button class="key send" id="k-send" type="button" tabindex="-1"><kbd>ENTER</kbd><span>send</span></button>
   </div>
-  <p class="note">Voice to text only. No audio is kept. No names.</p>
+  <p class="note">No audio is kept. No names.</p>
   <p class="error" id="error" hidden></p>
 </main>
 
