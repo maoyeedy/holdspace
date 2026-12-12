@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { installModel, launchBrowser } from "./browsers";
 
 const PORT = "8798";
-const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], {
+const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js")], {
   env: { ...Bun.env, PORT, DATA_DIR: await mkdtemp(join(tmpdir(), "booth-check-")) },
   stdout: "ignore",
 });

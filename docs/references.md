@@ -37,5 +37,5 @@ Sources behind the speech code. Links were checked live on 2026-12-11. Prefer th
 
 ### Tooling
 
-- Bun server (`Bun.serve`): https://bun.sh/docs/api/http -- `bun test`: https://bun.sh/docs/cli/test -- `Bun.TOML`: https://bun.sh/docs/runtime/toml
+- Node server (`node:http`): https://nodejs.org/api/http.html -- TOML: https://github.com/squirrelchat/smol-toml -- `bun test` (dev only): https://bun.sh/docs/cli/test
 - Minimum Chrome 142: on-device `available()`/`install()`/`processLocally` (MDN BCD says 139, disputed in https://github.com/mdn/browser-compat-data/pull/27901) and `phrases` (https://developer.chrome.com/release-notes/142).

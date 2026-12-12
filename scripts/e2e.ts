@@ -12,7 +12,7 @@ const want = { growing: "first thought second thought", flow: "let me ride the c
 let failed = false;
 const sleep = (ms: number) => Bun.sleep(ms);
 const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
-const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
+const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await sleep(800);
 const pinnedOk: string[] = [];
 let longOk = false;

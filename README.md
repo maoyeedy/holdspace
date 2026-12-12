@@ -1,4 +1,4 @@
-# booth-feedback
+# holdspace
 
 A walk-up feedback stand for playtests and demo days. A visitor picks the game they played, holds SPACE and talks, sees their words live, and presses ENTER. Each entry is one line in `<event>.jsonl`, saved next to the event's config.
 
@@ -6,7 +6,7 @@ Speech is recognised on the computer by Chrome's on-device model. No audio is st
 
 ## Requirements
 
-- [Bun](https://bun.sh)
+- [Node.js](https://nodejs.org) 22.12 or newer
 - Google Chrome 142 or newer (not Chromium, Edge or Firefox), with a working microphone. The stand downloads Chrome's speech model on first run.
 - English speech (`lang = "en-US"`): Chrome's on-device model on desktop is English only.
 - Tested on Windows 11; macOS and Linux should work but are untested.
@@ -14,7 +14,7 @@ Speech is recognised on the computer by Chrome's on-device model. No audio is st
 ## Run
 
 ```sh
-bunx booth-feedback ~/booths/demo-day --open
+npx holdspace ~/booths/demo-day --open
 ```
 
 A new folder gets a `booth.toml` from the example; edit it and restart to change games (no games -> one general question; one game -> no picker). `--open` opens the booth in a Chrome incognito window; allow the microphone there. With no folder, a demo runs and keeps nothing.
@@ -26,7 +26,7 @@ The startup lines show:
 - **config**, **saving** -- the files in use.
 - One link per game, when there are several: `?game=<id>` pins a window to one game, with no picker.
 
-From a clone: `bun install`, then `bun start <folder>`. `PORT=...` changes the port (default 8787); `DATA_DIR=...` changes where entries go.
+From a clone: `npm install`, then `npm start -- <folder>`. `PORT=...` changes the port (default 8787); `DATA_DIR=...` changes where entries go.
 
 ## Keys
 
@@ -46,4 +46,4 @@ Every on-screen key can also be clicked. A draft left for 60 s is saved as unsen
 
 ## Develop
 
-`just --list`. See CLAUDE.md.
+Needs Bun and just for the tests and scripts: `just --list`. See CLAUDE.md.

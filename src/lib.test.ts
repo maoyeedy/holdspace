@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type BoothPaths, parseConfig, resolveBooth, toCsv, toEntry } from "./lib";
+import { type BoothPaths, parseConfig, resolveBooth, toCsv, toEntry } from "./lib.js";
 
 const cfg = parseConfig(await Bun.file(new URL("../booth.example.toml", import.meta.url)).text());
 const now = new Date("2026-12-11T13:00:00Z");

@@ -1,4 +1,4 @@
-# Tasks for booth-feedback. Scripts live in scripts/, named after their recipe.
+# Tasks for holdspace. Scripts live in scripts/, named after their recipe.
 # Names are <subject>-<verb>; run `just` to list them.
 set shell := ["bash", "-cu"]
 
@@ -10,13 +10,13 @@ default:
 [no-exit-message]
 [positional-arguments]
 run *booth:
-    bun src/server.ts "$@"
+    node src/server.js "$@"
 
 # Unit tests for src/lib.ts rules
 test:
     bun test
 
-# Type-check src/ (TypeScript) and public/ (JavaScript, checkJs with JSDoc types)
+# Type-check src/ and public/ (JavaScript, checkJs with JSDoc types)
 check:
     bunx tsc --noEmit && bunx tsc -p public
 

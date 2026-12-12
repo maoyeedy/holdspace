@@ -1,4 +1,4 @@
-# CLAUDE.md -- booth-feedback
+# CLAUDE.md -- holdspace
 
 Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and talk, ENTER sends. README.md is the operator's guide; this file is for development.
 
@@ -16,8 +16,8 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 
 ## Layout
 
-- `src/lib.ts` -- config parsing, entry validation, CSV; tested in `src/lib.test.ts`.
-- `src/server.ts` -- Bun server on `localhost` (a secure context, needed for speech) and the package `bin`. Appends entries to `<event>.jsonl` next to the event's `booth.toml`; never in the repo.
+- `src/lib.js` -- config parsing (`smol-toml`), entry validation, CSV; tested in `src/lib.test.ts`.
+- `src/server.js` -- Node server (`node:http`, no framework) on `localhost` (a secure context, needed for speech) and the package `bin`. Appends entries to `<event>.jsonl` next to the event's `booth.toml`; never in the repo. Plain JavaScript with JSDoc (`checkJs`): Node does not strip types inside `node_modules`, so the published `bin` cannot be `.ts`. Bun is for dev only (tests, scripts).
 - `public/` -- plain JavaScript, no build; served fresh from disk, so a reload picks up edits. Page logic lives in `.js` files, never inline `<script>`.
 - `public/speech.js` -- all Web Speech handling; `MIN_CHROME` is the version check. `app.js` the kiosk, `results.js` the reader.
 - `public/selftest.html` -- dev and troubleshooting page (browser check, model status, sample recognition, voice test with event log). Not linked from the kiosk or the startup output.

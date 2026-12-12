@@ -1,21 +1,21 @@
 {
-  "name": "booth-feedback",
+  "name": "holdspace",
   "version": "0.1.0",
   "license": "MIT",
   "bin": {
-    "booth-feedback": "src/server.ts"
+    "holdspace": "src/server.js"
   },
   "files": [
-    "src/server.ts",
-    "src/lib.ts",
+    "src/server.js",
+    "src/lib.js",
     "public",
     "!public/tsconfig.json",
-    "!public/web-speech.d.ts",
+    "!public/web-speech.d.js",
     "booth.example.toml"
   ],
   "type": "module",
   "scripts": {
-    "start": "bun src/server.ts",
+    "start": "node src/server.js",
     "test": "bun test",
     "check": "tsc --noEmit",
     "e2e": "bun scripts/e2e.ts",
@@ -24,7 +24,14 @@
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "latest",
-    "puppeteer-core": "latest"
+    "puppeteer-core": "latest",
+    "@types/node": "latest"
   },
-  "description": "Walk-up voice feedback stand for playtests and demo days (Google Chrome on-device speech)"
+  "description": "Walk-up voice feedback stand for playtests and demo days (Google Chrome on-device speech)",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "smol-toml": "^1.9.1"
+  }
 }

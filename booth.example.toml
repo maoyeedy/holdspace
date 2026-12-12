@@ -1,4 +1,4 @@
-# `bun start <folder>` copies this file into a new event folder as booth.toml and starts the booth.
+# `holdspace <folder>` copies this file into a new event folder as booth.toml and starts the booth.
 # One booth, one file. Each [[game]] is one instance on the start screen.
 # No [[game]] at all -> the start screen is skipped and only `question` is asked.
 

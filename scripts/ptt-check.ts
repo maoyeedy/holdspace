@@ -29,7 +29,7 @@ for (const k of Object.keys(CLIPS)) b64[k] = (await readFile(join(clipDir, k + "
 const words = (s: string) => s.toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);
 const PORT = "8796";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-ptt-"));
-const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
+const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await Bun.sleep(800);
 const browser = await launchBrowser(puppeteer);
 const fails: string[] = [];
