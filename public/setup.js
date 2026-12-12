@@ -17,9 +17,8 @@ function status(text, bad = false) {
 }
 
 function show() {
-  $("event").textContent = state.event;
-  document.title = `${state.event} -- holdspace`;
   $("title").value = state.cfg.title;
+  showName();
   $("files").textContent = `Saved in ${state.folder}`;
   cards = state.cfg.cards.map((c) => ({ ...c }));
   renderCards();
@@ -153,7 +152,16 @@ async function pollAnswers() {
   renderAnswers(!grew, added);
 }
 
-$("title").addEventListener("input", queueSave);
+// The header names the event by its title, as the booth does; the folder name is only for paths.
+function showName() {
+  const name = $("title").value.trim() || state.event;
+  $("event").textContent = name;
+  document.title = `${name} -- holdspace`;
+}
+$("title").addEventListener("input", () => {
+  showName();
+  queueSave();
+});
 show();
 renderAnswers(true);
 await pollAnswers();
