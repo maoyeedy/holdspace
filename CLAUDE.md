@@ -9,6 +9,8 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - Before adding a mode, flag, fallback, retry or option, ask whether the stand is worse without it. Default: leave it out. Removing beats configuring.
 - Don't test or maintain for every OS, device or Chrome version; the README states the requirement.
 - Kiosk: no text box, no instructions, no explanatory copy. The on-screen keys are the instruction; fix a signifier, don't add a sentence.
+- `lang` is `en-US`: Chrome's desktop on-device model is English only (`docs/versions.md`).
+- Test only on the installed stable Chrome; don't pin or matrix-test older versions. `MIN_CHROME` plus the runtime `available()` check is the contract.
 - Font is Onest (`public/fonts/`, self-hosted) on every page.
 
 ## Layout
@@ -19,7 +21,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 - `public/speech.js` -- all Web Speech handling; `MIN_CHROME` is the version check. `app.js` the kiosk, `results.js` the reader.
 - `public/selftest.html` -- dev and troubleshooting page (browser check, mic picker and meter, sample recognition, event log). Not linked from the kiosk or the startup output.
 - `scripts/` -- e2e, speech-check, ptt-check, all in the installed Google Chrome via puppeteer-core (`browsers.ts`). `clips.ps1` makes `scripts/clips/*.wav`.
-- `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links.
+- `docs/history.md` -- why things are as they are; `docs/references.md` -- engine and spec links; `docs/versions.md` -- why 142, platform and privacy findings, open questions.
 
 ## Commands
 

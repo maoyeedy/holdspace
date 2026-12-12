@@ -8,6 +8,8 @@ Speech is recognised on the computer by Chrome's on-device model. No audio is st
 
 - [Bun](https://bun.sh)
 - Google Chrome 142 or newer (not Chromium, Edge or Firefox), with a working microphone. The stand downloads Chrome's speech model on first run.
+- English speech (`lang = "en-US"`): Chrome's on-device model on desktop is English only.
+- Tested on Windows 11; macOS and Linux should work but are untested.
 
 ## Run
 
