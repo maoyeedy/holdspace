@@ -1,6 +1,7 @@
 // README screenshots from fixed lorem ipsum: the setup page (cards and answers) and the kiosk
-// picker, for 2, 3, 4 and 8 cards. Same seed, same text, so a rerun only shows layout changes.
-// Usage: bun scripts/shots.ts [out dir, default shots/]; writes setup-<n>.png and kiosk-<n>.png.
+// picker, for 2, 3, 4 and 8 cards, and answer.webp: a visitor picks a card, holds SPACE while words
+// stream in, and sends. Same seed, same text, so a rerun only shows layout changes.
+// Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp for answer.webp.
 import puppeteer from "puppeteer-core";
 import { launchBrowser } from "./browsers";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -30,6 +31,47 @@ const words = (n: number) => Array.from({ length: n }, () => WORDS[int(0, WORDS.
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const sentence = (lo: number, hi: number, end = ".") => cap(words(int(lo, hi))) + end;
 
+/** Records the answer flow at 1280x720 into an animated WebP: frames are screenshots with their
+ *  real timing, joined by ffmpeg. The fake recognizer shows words as they are "said". */
+async function record(page: any, out: string) {
+  await page.setViewport({ width: 1280, height: 720 });
+  await page.goto(`http://localhost:${PORT}/`);
+  await Bun.sleep(600);
+  const frames: { file: string; t: number }[] = [];
+  const dir = await mkdtemp(join(tmpdir(), "holdspace-frames-"));
+  let on = true;
+  const shoot = (async () => {
+    while (on) {
+      const file = join(dir, `${String(frames.length).padStart(4, "0")}.png`);
+      await page.screenshot({ path: file });
+      frames.push({ file, t: performance.now() });
+    }
+  })();
+  const said = sentence(14, 18);
+  await Bun.sleep(1200);
+  await page.keyboard.press("2");
+  await Bun.sleep(1300);
+  await page.keyboard.down("Space");
+  await Bun.sleep(400);
+  for (const w of said.split(" ")) {
+    await page.evaluate((w: string) => (window as any).__rec.speak(w), w);
+    await Bun.sleep(170);
+  }
+  await Bun.sleep(300);
+  await page.keyboard.up("Space");
+  await Bun.sleep(900);
+  await page.keyboard.press("Enter");
+  await Bun.sleep(1300);
+  on = false;
+  await shoot;
+  const list = frames.map((f, i) => `file '${f.file.replaceAll("\\", "/")}'\nduration ${(((frames[i + 1]?.t ?? f.t + 100) - f.t) / 1000).toFixed(3)}`).join("\n");
+  await writeFile(join(dir, "list.txt"), list + `\nfile '${frames.at(-1)!.file.replaceAll("\\", "/")}'\n`);
+  const ff = Bun.spawnSync(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", "fps=15", "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "80", "-loop", "0", out]);
+  if (ff.exitCode !== 0) throw new Error(ff.stderr.toString());
+  if (Bun.env.KEEP_FRAMES) console.log(dir);
+  else await rm(dir, { recursive: true, force: true });
+}
+
 await mkdir(OUT, { recursive: true });
 const browser = await launchBrowser(puppeteer);
 for (const n of COUNTS) {
@@ -38,9 +80,9 @@ for (const n of COUNTS) {
     id: `card-${i + 1}`, name: cap(words(int(1, 3))), question: sentence(6, 12, "?"), color: PALETTE[i % PALETTE.length], hints: [],
   }));
   const tmp = await mkdtemp(join(tmpdir(), "holdspace-shots-"));
-  const dir = join(tmp, "demo-day"); // the setup page shows this folder name
+  const dir = join(tmp, "spring-jam"); // the setup page shows this folder name
   await mkdir(dir);
-  await writeFile(join(dir, "booth.toml"), toToml({ title: "Demo day", lang: "en-US", cards }));
+  await writeFile(join(dir, "booth.toml"), toToml({ title: "Spring Jam", lang: "en-US", cards }));
   const start = Date.parse("2026-05-14T13:00:00Z");
   const entries = Array.from({ length: 12 }, (_, i) => {
     const c = cards[int(0, n - 1)];
@@ -52,7 +94,14 @@ for (const n of COUNTS) {
   await Bun.sleep(800);
   const page = await browser.newPage();
   await page.evaluateOnNewDocument(() => {
-    (window as any).SpeechRecognition = class { static async available() { return "available"; } };
+    // words arrive as interim results while held; stop() makes them final, like Chrome
+    (window as any).SpeechRecognition = class {
+      static async available() { return "available"; }
+      start() { this.heard = []; (window as any).__rec = this; this.onstart?.(); }
+      speak(w) { this.heard.push(w); this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: false })] }); }
+      stop() { setTimeout(() => { if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: true })] }); this.onend?.(); }, 150); }
+      abort() { setTimeout(() => this.onend?.(), 10); }
+    };
   });
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto(`http://localhost:${PORT}/setup`);
@@ -63,6 +112,7 @@ for (const n of COUNTS) {
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
   await page.screenshot({ path: join(OUT, `kiosk-${n}.png`) });
+  if (n === 3) await record(page, join(OUT, "answer.webp"));
   await page.close();
   server.kill();
   await server.exited;

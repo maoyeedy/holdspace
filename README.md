@@ -20,10 +20,10 @@ npx holdspace "Spring Jam"
 The setup page opens in Chrome. Three steps:
 
 1. Write the cards: a name (a game, a topic like Music, or a prompt) and one question each. The first run starts from three example cards. To ask two things, make two cards.
-2. **Open booth**, press F11 for full screen, and leave the computer at the stand.
+2. **Open all**, press F11 for full screen, and leave the computer at the stand.
 3. Answers appear on the setup page as they come in, newest first; **Download CSV** saves them all.
 
-Changes save as you type. An open booth picks them up by itself once nobody is talking, and an answer started before a change is still kept. A card's **Open alone** link opens a booth with only that card, for one screen per card.
+Changes save as you type. An open booth picks them up by itself once nobody is talking, and an answer started before a change is still kept. A card's **Open** link opens a booth with only that card, for one screen per card.
 
 Next time, `npx holdspace` lists your events and asks which one; `npx holdspace "Spring Jam"` opens it again. Ctrl+C stops the booth; the answers stay.
 

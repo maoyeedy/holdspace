@@ -34,7 +34,7 @@ Inspirations, walk-up voice booths:
 - A placeholder vanishes once typed into, so a field whose meaning is not obvious when filled gets a visible label; placeholders only give examples: https://www.nngroup.com/articles/form-design-placeholders/
 - Autosave: one quiet status line in a fixed place ("Saving...", "Saved"); a failure is red and stays until fixed: https://design.gitlab.com/patterns/saving-and-feedback/ -- https://statecraftux.com/patterns/autosave
 - Live answers: new ones are prepended, never a rebuilt list, so the reader's place and the editors stay put; polling skips a hidden tab: https://shibro.dev/shibroui/demos/live-orders/
-- Buttons start with a verb and name the thing ("Open booth", "Add card", "Download CSV"): https://www.nngroup.com/articles/ui-copy/
+- Buttons start with a verb and name the thing ("Add card", "Download CSV"); "Open all" opens the booth with every card and pairs with each card's "Open": https://www.nngroup.com/articles/ui-copy/
 
 ## Command line (operator)
 
