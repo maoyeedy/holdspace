@@ -15,6 +15,13 @@ import { cardOf, dataHome, entriesName, isPath, parseConfig, resolveBooth, toCsv
 const ROOT = join(import.meta.dirname, "..");
 const EXAMPLE = join(ROOT, "booth.example.toml");
 const USAGE = "usage: holdspace [event name | folder | file.toml]";
+const HELP = `holdspace -- a walk-up voice feedback stand in Google Chrome
+
+  npx holdspace "Spring Jam"   open the event, or create it
+  npx holdspace                list your events and pick one
+  npx holdspace ./my-event     an event folder of your own
+
+The setup page opens in Chrome: edit the cards, open the booth, read the answers.`;
 // One run serves one event:
 // holdspace              asks for the event name (a new one, or one listed)
 // holdspace <name>       that event in the per-user folder, created if new
@@ -36,6 +43,15 @@ async function listEvents() {
   return out;
 }
 
+/** One line of input at the terminal; Ctrl+C quits. @param {string} q */
+async function ask(q) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  rl.on("SIGINT", () => process.exit(130));
+  const answer = (await rl.question(q)).trim();
+  rl.close();
+  return answer;
+}
+
 /** Asks at the terminal which event to run. @returns {Promise<string>} */
 async function askEvent() {
   if (!process.stdin.isTTY) {
@@ -43,23 +59,17 @@ async function askEvent() {
     process.exit(1);
   }
   const events = await listEvents();
-  if (events.length) console.log("\n" + paint("dim", "events") + "\n" + events.map((e, i) => `  ${paint("cyan", String(i + 1))}  ${e}`).join("\n") + "\n");
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  if (events.length) console.log("\n" + paint("dim", "Your events") + "\n" + events.map((e, i) => `  ${paint("cyan", String(i + 1))}  ${e}`).join("\n") + "\n");
   let answer = "";
-  while (!answer) answer = (await rl.question(events.length ? "event name, or a number above: " : "\nevent name: ")).trim();
-  rl.close();
+  while (!answer) answer = await ask(events.length ? "Event number, or a name for a new one: " : `\nName the event ${paint("dim", "(e.g. Spring Jam)")}: `);
   return events[Number(answer) - 1] ?? answer;
 }
 
-/** Asks a yes/no question at the terminal. @param {string} q */
-async function confirm(q) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const yes = /^y(es)?$/i.test((await rl.question(q)).trim());
-  rl.close();
-  return yes;
-}
-
 const named = process.argv[2];
+if (named === "-h" || named === "--help") {
+  console.log(HELP);
+  process.exit(0);
+}
 const arg = named ?? (await askEvent());
 if (arg.startsWith("-")) {
   console.error(USAGE);
@@ -86,11 +96,11 @@ if (isPath(arg)) {
   const dir = join(HOME, uniqueSlug(arg, [], "event"));
   configPath = join(dir, "booth.toml");
   if (!(await exists(configPath))) {
-    // A typed name that matches no event is often a typo: list the events and ask first.
-    if (named !== undefined && process.stdin.isTTY) {
-      const events = await listEvents();
-      if (events.length) console.log("\n" + paint("dim", "events") + "\n" + events.map((e) => `  ${e}`).join("\n") + "\n");
-      if (!(await confirm(`"${arg}" is a new event. Create it? (y/N) `))) process.exit(0);
+    // A typed name that matches none of the events is often a typo: list them and ask first.
+    const events = named !== undefined && process.stdin.isTTY ? await listEvents() : [];
+    if (events.length) {
+      console.log("\n" + paint("dim", "Your events") + "\n" + events.map((e) => `  ${e}`).join("\n") + "\n");
+      if (!/^y(es)?$/i.test(await ask(`Create a new event "${arg}"? (y/N) `))) process.exit(0);
     }
     await mkdir(dir, { recursive: true });
     const text = toToml({ ...parseConfig(await readFile(EXAMPLE, "utf8")), title: arg });
@@ -138,9 +148,10 @@ async function writeConfig(config, text) {
   await rename(config + ".tmp", config);
 }
 
-/** What the setup page shows: the config, where it is, how many answers. */
-async function setupState() {
-  return { cfg: live.cfg, folder: join(live.config, ".."), config: live.config, dataFile: live.dataFile, entries: (await readEntries()).length };
+/** What the setup page shows: the config, the event and its folder. */
+function setupState() {
+  const folder = join(live.config, "..");
+  return { cfg: live.cfg, event: basename(folder), folder };
 }
 
 /** @type {Record<string, string>} */
@@ -185,7 +196,7 @@ const server = createServer(async (req, res) => {
       await appendFile(live.dataFile, JSON.stringify(entry) + "\n");
       return json(200, { ok: true });
     }
-    if (path === "/api/setup") return json(200, await setupState());
+    if (path === "/api/setup") return json(200, setupState());
     if (path === "/api/config" && method === "PUT") {
       // The setup page edits the title and the cards; the language stays.
       const b = (await readJson(req)) ?? {};
@@ -205,9 +216,9 @@ const server = createServer(async (req, res) => {
       parseConfig(text); // throws on a bad or missing card: nothing is written
       await writeConfig(live.config, text);
       await load();
-      return json(200, await setupState());
+      return json(200, setupState());
     }
-    const name = path === "/" ? "index.html" : path === "/setup" || path === "/results" ? `${path.slice(1)}.html` : decodeURIComponent(path.slice(1));
+    const name = path === "/" ? "index.html" : path === "/setup" ? "setup.html" : decodeURIComponent(path.slice(1));
     if (name.includes("..")) return res.writeHead(400).end("no");
     // Read fresh from disk on every request, so a reload picks up edits to public/.
     const body = await readFile(join(ROOT, "public", name)).catch(() => null);
@@ -218,29 +229,56 @@ const server = createServer(async (req, res) => {
   }
 });
 // localhost: speech recognition needs a secure context, and localhost is one.
-await new Promise((ok) => server.listen(port, "localhost", () => ok(undefined)));
+await new Promise((ok) => {
+  server.once("error", (/** @type {NodeJS.ErrnoException} */ err) => {
+    if (err.code !== "EADDRINUSE") throw err;
+    console.error(`Port ${port} is in use: is holdspace already running? Close it, or start with PORT=${port + 1}.`);
+    process.exit(1);
+  });
+  server.listen(port, "localhost", () => ok(undefined));
+});
 const url = `http://localhost:${port}/`;
+const setupUrl = `${url}setup`;
 
-// Startup banner: the event, the pages to open, then where its files are.
-const pad = (/** @type {string} */ s) => s.padEnd(9);
+// Startup lines: the event, its two pages, where its files are, then the one next step.
+const pad = (/** @type {string} */ s) => s.padEnd(8);
 const folder = join(live.config, "..");
-console.log(`\n  ${pad("event")}${paint("bold", basename(folder))}${isNew ? paint("green", "  (new)") : ""}`);
-console.log(`  ${pad("title")}${live.cfg.title}\n`);
-console.log(`  ${pad("setup")}${paint("cyan", `${url}setup`)}`);
+console.log(`\n  ${pad("event")}${paint("bold", basename(folder))}${isNew ? paint("green", "  new") : ""}`);
+console.log(`  ${pad("setup")}${paint("cyan", setupUrl)}`);
 console.log(`  ${pad("booth")}${paint("cyan", url)}`);
-console.log(`  ${pad("results")}${paint("cyan", `${url}results`)}`);
-if (live.cfg.cards.length > 1) {
-  console.log(paint("dim", "\n  one card per window"));
-  for (const c of live.cfg.cards) console.log(`  ${pad(c.id.length < 9 ? c.id : c.id.slice(0, 8))}${paint("cyan", `${url}?card=${c.id}`)}`);
-}
-console.log(`\n  ${pad("folder")}${paint("dim", folder)}`);
-console.log(paint("dim", `  ${pad("")}booth.toml, ${entriesName(live.cfg)}`) + "\n");
+console.log(`  ${pad("files")}${paint("dim", folder)}\n`);
 
-// A person at a terminal gets the setup page; test runs (no terminal) open nothing.
+// A person at a terminal gets the setup page in Chrome; test runs (no terminal) open nothing.
 if (process.stdout.isTTY) {
-  const page = `${url}setup`;
-  const chrome = process.env.CHROME ?? (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "google-chrome");
-  const child = spawn(chrome, [page], { stdio: "ignore", detached: true });
-  child.on("error", () => console.log(`  open ${page} in Google Chrome\n`));
+  const quit = paint("dim", "Ctrl+C stops the booth.");
+  const opened = await openChrome(setupUrl);
+  console.log(opened ? `  Setup page opened in Chrome. ${quit}\n` : `  Open ${paint("cyan", setupUrl)} in Google Chrome. ${quit}\n`);
+}
+
+/** Opens a page in Google Chrome (CHROME=/path overrides). @param {string} page @returns {Promise<boolean>} */
+async function openChrome(page) {
+  /** @type {[string, string[]] | undefined} */
+  let cmd;
+  if (process.env.CHROME) cmd = [process.env.CHROME, [page]];
+  else if (process.platform === "darwin") cmd = ["open", ["-a", "Google Chrome", page]];
+  else if (process.platform === "win32") {
+    // Chrome installs for all users (Program Files) or for one user (LocalAppData).
+    const roots = [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA].filter(Boolean);
+    for (const r of roots) {
+      const exe = join(/** @type {string} */ (r), "Google/Chrome/Application/chrome.exe");
+      if (await exists(exe)) {
+        cmd = [exe, [page]];
+        break;
+      }
+    }
+  } else cmd = ["google-chrome", [page]];
+  if (!cmd) return false;
+  const child = spawn(cmd[0], cmd[1], { stdio: "ignore", detached: true });
   child.unref();
+  // "open -a" reports a missing app by its exit code; a missing binary is a spawn error.
+  return new Promise((ok) => {
+    child.once("error", () => ok(false));
+    child.once("exit", (code) => ok(code === 0));
+    if (cmd[0] !== "open") child.once("spawn", () => ok(true));
+  });
 }

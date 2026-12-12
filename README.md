@@ -17,18 +17,17 @@ Speech is recognised on the computer by Chrome's on-device model. No audio is st
 npx holdspace "Spring Jam"
 ```
 
-One run serves one event. The name picks the event's folder in your user config folder (`%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`): a new name starts from three example cards, a name used before opens that event again. A name that matches no event asks before creating it, in case of a typo. With no name, `npx holdspace` lists the events there and asks.
+The setup page opens in Chrome. Three steps:
 
-The setup page opens in Chrome. Edit the title and the cards (name, question, words the recogniser may mishear; colors come from a palette, or set `color` in `booth.toml`), then **Open booth**. Changes save as you type; an open booth window picks them up by itself once nobody is talking, and an answer started before a change is still kept. One card: no picker. One question per card; to ask two things, make two cards.
+1. Write the cards: a name (a game, a topic like Music, or a prompt) and one question each. The first run starts from three example cards. To ask two things, make two cards.
+2. **Open booth**, press F11 for full screen, and leave the computer at the stand.
+3. Answers appear on the setup page as they come in, newest first; **Download CSV** saves them all.
 
-`npx holdspace ./my-event` (any path with a `/` or a leading `.`) runs an event folder of your own instead, created from the example if new.
+Changes save as you type. An open booth picks them up by itself once nobody is talking, and an answer started before a change is still kept. A card's **Open alone** link opens a booth with only that card, for one screen per card.
 
-The startup lines show the event's files (`config`, `answers`) and:
+Next time, `npx holdspace` lists your events and asks which one; `npx holdspace "Spring Jam"` opens it again. Ctrl+C stops the booth; the answers stay.
 
-- **setup** -- edit the title and cards.
-- **booth** -- the stand. Make it full screen (F11).
-- **results** -- the answers so far, with a CSV download.
-- One link per card, when there are several: `?card=<id>` pins a window to one card, with no picker.
+Where things are kept: each event is a folder in `%APPDATA%/holdspace`, `~/Library/Application Support/holdspace` or `~/.config/holdspace`, holding `booth.toml` (the cards) and `answers.jsonl` (one line per answer). The setup page shows the folder. `npx holdspace ./my-event` (any path with a `/` or a leading `.`) uses a folder of your own instead. A card's color comes from a palette; set `color` in `booth.toml` to pick one.
 
 From a clone: `npm install`, then `npm start -- "Spring Jam"`. `PORT=...` changes the port (default 8787); `HOLDSPACE_HOME=...` changes the events folder.
 
