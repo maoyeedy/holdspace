@@ -1,6 +1,6 @@
 // README screenshots from fixed lorem ipsum: the setup page (cards and answers) and the kiosk
-// picker, for 2, 3, 4 and 8 cards, and answer.webp: a visitor picks a card, holds SPACE while words
-// stream in, and sends. Same seed, same text, so a rerun only shows layout changes.
+// picker, for 2, 3, 4 and 8 cards, and answer.webp: on a card's question, a visitor holds SPACE while
+// words stream in, and sends. Same seed, same text, so a rerun only shows layout changes.
 // Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp for answer.webp.
 import puppeteer from "puppeteer-core";
 import { launchBrowser } from "./browsers";
@@ -37,6 +37,8 @@ async function record(page: any, out: string) {
   await page.setViewport({ width: 1280, height: 720 });
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
+  await page.keyboard.press("2"); // the picker is still; the recording starts on the question
+  await Bun.sleep(800);
   const frames: { file: string; t: number }[] = [];
   const dir = await mkdtemp(join(tmpdir(), "holdspace-frames-"));
   let on = true;
@@ -48,9 +50,7 @@ async function record(page: any, out: string) {
     }
   })();
   const said = sentence(14, 18);
-  await Bun.sleep(1200);
-  await page.keyboard.press("2");
-  await Bun.sleep(1300);
+  await Bun.sleep(1000);
   await page.keyboard.down("Space");
   await Bun.sleep(400);
   for (const w of said.split(" ")) {
