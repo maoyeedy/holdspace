@@ -30,8 +30,6 @@ function setAccent(color) {
   document.documentElement.style.setProperty("--accent", color ?? "#2b3a2c");
 }
 
-/** The pick keys, one per card: the keyboard's top row, so 12 cards is the most a stand shows. */
-const KEYS = "1234567890-=";
 
 /** Largest font size, from max down to min (px), at which ok() holds; one size for every card. */
 function fit(set, ok, max, min) {
@@ -77,16 +75,14 @@ addEventListener("resize", () => {
 function renderCards() {
   const n = cfg.cards.length;
   $("cards").style.setProperty("--cols", String(Math.min(n, 4)));
-  $("cards").style.setProperty("--rows", String(Math.ceil(n / 4)));
-  $("cards").classList.toggle("dense", n > 8);
-  $("cards").replaceChildren(
+  $("cards").style.setProperty("--rows", String(Math.ceil(n / 4)));  $("cards").replaceChildren(
     ...cfg.cards.map((g, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "card";
       b.style.setProperty("--c", g.color);
       b.innerHTML = `<kbd></kbd><span><span></span></span>`;
-      b.querySelector("kbd").textContent = KEYS[i];
+      b.querySelector("kbd").textContent = String(i + 1);
       b.querySelector("span span").textContent = g.name;
       b.onclick = () => ask(g);
       return b;
@@ -271,8 +267,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (screen === "pick") {
-    const i = KEYS.indexOf(e.key);
-    const c = i < 0 ? null : cfg.cards[i];
+    const c = cfg.cards[Number(e.key) - 1];
     if (c) ask(c);
     return;
   }

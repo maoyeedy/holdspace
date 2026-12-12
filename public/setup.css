@@ -33,7 +33,7 @@ a.primary:active { transform: translateY(0.2em); box-shadow: none; }
 
 .layout { --top: 4.6rem; display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 64rem) {
-  .layout { grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); }
+  .layout { grid-template-columns: minmax(0, 46rem) minmax(20rem, 1fr); }
   .answers {
     position: sticky;
     top: var(--top);
@@ -59,7 +59,9 @@ a.primary:active { transform: translateY(0.2em); box-shadow: none; }
 .setup .title { font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 800; letter-spacing: -0.02em; }
 .title:focus { outline: none; border-bottom-color: var(--accent); }
 
+/* At most 8 cards: two columns by four rows, beside the answers. */
 .s-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
+@media (min-width: 64rem) { .s-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .s-card {
   background: var(--c);
   color: #fff;
@@ -133,7 +135,8 @@ a.primary:active { transform: translateY(0.2em); box-shadow: none; }
 .a-card { font-weight: 700; color: var(--c); }
 .a-unsent { font-style: italic; }
 .a-unsent[hidden] { display: none; }
-.a-text { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+/* About 65 characters a line, the comfortable reading measure. */
+.a-text { margin: 0; max-width: 65ch; line-height: 1.45; overflow-wrap: anywhere; }
 .answer.unsent .a-text { color: var(--soft); font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .answer.fresh { animation: none; } }
 

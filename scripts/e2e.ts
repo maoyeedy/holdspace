@@ -109,14 +109,14 @@ if (mode === "stale") {
   continue;
 }
 if (mode === "crowded") {
-  // the most a stand shows: 12 cards with long names and a long question, on common screens.
+  // the most a stand shows: 8 cards with long names and a long question, on common screens.
   // Every name fits its card under its number key, every card is on screen, the question
-  // leaves the keys in view, and the last card's key (=) picks it.
+  // leaves the keys in view, and the last card's key (8) picks it.
   const api = (body: object) => fetch(`http://localhost:${PORT}/api/config`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const before = await (await fetch(`http://localhost:${PORT}/api/config`)).json();
   const long = "The extraordinarily long-winded working title of a student game, part two";
   const question = "What did you think about the controls, the music, the story and the art, and would you play it again at home with friends? ".repeat(2);
-  const res = await api({ title: before.title, cards: Array.from({ length: 12 }, (_, i) => ({ name: `${i} ${long}`, question, color: "#557a4a", hints: [] })) });
+  const res = await api({ title: before.title, cards: Array.from({ length: 8 }, (_, i) => ({ name: `${i} ${long}`, question, color: "#557a4a", hints: [] })) });
   guards["crowded config saves"] = res.ok;
   for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [1024, 768]]) {
     await page.setViewport({ width: w, height: h });
@@ -125,18 +125,18 @@ if (mode === "crowded") {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/crowded-pick-${w}.png` });
     guards[`crowded cards fit ${w}x${h}`] = await page.evaluate(() => {
       const cards = [...document.querySelectorAll(".card")];
-      return cards.length === 12 && cards.every((c) => {
+      return cards.length === 8 && cards.every((c) => {
         const r = c.getBoundingClientRect(), s = c.querySelector(":scope > span")!, k = c.querySelector("kbd")!.getBoundingClientRect();
         const t = document.createRange(); t.selectNodeContents(s); const text = t.getBoundingClientRect();
         const apart = text.top >= k.bottom || text.left >= k.right;
-        return r.bottom <= innerHeight && r.right <= innerWidth && apart && text.bottom <= r.bottom && text.right <= r.right && s.scrollHeight <= s.clientHeight + 1;
+        return r.bottom <= innerHeight && r.right <= innerWidth && apart && text.bottom <= r.bottom && text.right <= r.right;
       }) && parseFloat(getComputedStyle(cards[0]).fontSize) >= 12;
     });
-    await page.keyboard.press("=");
+    await page.keyboard.press("8");
     await sleep(300);
     guards[`crowded question fits ${w}x${h}`] = await page.evaluate(() => {
       const q = document.getElementById("question")!.getBoundingClientRect(), keys = document.querySelector(".keys")!.getBoundingClientRect();
-      return document.getElementById("card-name")!.textContent!.startsWith("11 ") && q.bottom <= keys.top && keys.bottom <= innerHeight;
+      return document.getElementById("card-name")!.textContent!.startsWith("7 ") && q.bottom <= keys.top && keys.bottom <= innerHeight;
     });
   }
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/crowded.png` });

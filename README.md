@@ -35,7 +35,7 @@ From a clone: `npm install`, then `npm start -- "Spring Jam"`. `PORT=...` change
 
 | screen | key | does |
 |---|---|---|
-| pick | 1-9, 0, -, = or click | choose a card (12 at most) |
+| pick | 1, 2, ... or click | choose a card (8 at most) |
 | ask | hold SPACE | talk; holding again adds more |
 | ask | ENTER | send |
 | ask | ESC | clear; again: back to the picker |

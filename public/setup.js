@@ -65,7 +65,7 @@ function renderCards() {
   add.type = "button";
   add.className = "add";
   add.textContent = "+ Add card";
-  add.hidden = cards.length >= 12; // MAX_CARDS in src/lib.js: the kiosk's 12 pick keys
+  add.hidden = cards.length >= 8; // MAX_CARDS in src/lib.js
   add.onclick = () => {
     cards.push({ id: "", name: "", question: "", color: PALETTE[cards.length % PALETTE.length], hints: [] });
     renderCards();
