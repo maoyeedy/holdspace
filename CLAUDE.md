@@ -6,7 +6,7 @@ Walk-up feedback stand for demo days and playtests: pick a game, hold SPACE and 
 
 - `booth.example.toml` -- the template: `[[game]]` instances (0 = one general question, 1 = no picker). Operators keep their own `booth.toml` in an event folder outside the repo; `bun start <folder>` creates it from the example. No argument = demo of the example, saved to a temp dir.
 - `src/lib.ts` -- pure logic: config parsing, entry validation, CSV. Tested in `src/lib.test.ts`.
-- `src/server.ts` -- Bun server on `localhost`; appends to `<event>.jsonl` next to the config (`resolveBooth` in `lib.ts`; `DATA_DIR` overrides). Feedback never lives in the repo. Also the package `bin`, so `bunx booth-feedback <folder>` works (verified from a packed tarball; not published). Serves `public/` fresh from disk, so front-end edits need only a reload.
+- `src/server.ts` -- Bun server on `localhost`; prints Chrome incognito / Firefox private-window commands, `--open` runs the Chrome one (private windows forget the mic permission and `booth.mic`); appends to `<event>.jsonl` next to the config (`resolveBooth` in `lib.ts`; `DATA_DIR` overrides). Feedback never lives in the repo. Also the package `bin`, so `bunx booth-feedback <folder>` works (verified from a packed tarball; not published). Serves `public/` fresh from disk, so front-end edits need only a reload.
 - `public/` is plain JavaScript served as is (no build step); `just check` type-checks it with `checkJs` (`public/tsconfig.json`, loose mode) and JSDoc comments. `public/web-speech.d.ts` types the speech API that TypeScript's DOM lib leaves out; without it typos on the recognizer (`rec.stpo()`) pass unchecked.
 - `public/speech.js` -- all Web Speech handling (the hard part); `app.js` the kiosk, `selftest.html` (+ `selftest.js`) the per-machine check with an event log and URL flags, `results.html` (+ `results.js`) the reader. Page logic lives in `.js` files, never inline `<script>`, so `just check` covers it.
 - `scripts/speech-check.ts` -- real recognition of `public/sample.wav` in the installed Firefox (on-device) or Google Chrome (cloud unless its local pack is installed).
@@ -28,7 +28,7 @@ Tasks run through `just` (`just --list`). Both browser recipes drive the install
 - `processLocally = true` whenever `SpeechRecognition.available({langs, processLocally: true})` says `available`; `install()` needs a user gesture (setup screen button).
 - Recognition needs a secure context; `http://localhost` is one, so the server binds `localhost` only.
 - Chromium distro builds lack Google API keys: cloud mode fails there. Use Google Chrome.
-- Firefox may flush a stray trailing "I" at stream end; `dropStrayI` removes it.
+- Firefox may flush a stray trailing "I" at stream end; `dropStrayI` removes it (Mozilla D349650 pads the flush with silence upstream).
 - Firefox gaps as of 162: no `speechstart`/`speechend` events, CPU-only on Windows/Linux, no punctuation, one session per process.
 - Firefox 162 recognises `public/sample.wav` word for word through `start(track)` with any mix of `interimResults`, `continuous` and `phrases` (checked one by one). Real-mic quality is still unconfirmed; Chrome is known good.
 
@@ -40,10 +40,25 @@ What the visitor feels is decided here, not in the CSS. Each rule below fixed a 
 - **Release flushes with `stop()`.** Firefox's model withholds an utterance's last word until the next word or the end of the stream proves it complete (Mozilla D324701). A timed tail after key-up never gets it: the word appeared only at the next SPACE press. The spec defines `stop()` for exactly this walkie-talkie case. On release: `stop()`, `onend` commits, the warm session reopens; ENTER awaits that `onend` (`settled()`, capped at 3 s).
 - **Never re-read earlier holds.** Firefox can keep a whole session in one growing non-final result, so "first non-final result" at key-down may hold everything said before. A capture tracks the result index plus the words of it already used (`from`/`skip`); a symptom of getting this wrong is the second hold repeating the first.
 - **Keep a phrase already in progress at key-down.** Visitors start talking a beat before the key goes down; the capture starts at the first non-final result, not at the next result.
-- **Audio leaves the laptop only while held** in cloud mode (one session per hold).
-- **Drop the stray trailing "I"** Firefox can flush at stream end (`dropStrayI`; Mozilla D349650 pads the flush with silence upstream).
 - **Releasing without ENTER keeps the draft**; ENTER with nothing said sends nothing.
 - Before changing timing or flush logic, read the engine's sources and how other push-to-talk clients handle release (References). Two timing guesses (0.9 s tail, 1.2 s quiet window) both failed by voice before the `stop()` fix.
+
+## Kiosk UX (decided, keep)
+
+From the first real demo day (2026-12-11): visitors read the text box as "type here", and long answers spilled below it and off the page. The stand is voice only on purpose: talk first-thought, not weigh words.
+
+- **No text box, no instructions.** The on-screen keys are the instruction: one wide SPACE key (mic glyph, "hold to talk"), centred, going down with the real key and reading "listening" while held. ENTER and ESC appear only once there is text. Don't add explanatory copy ("voice only", "press SPACE to ..."); fix the signifier instead.
+- **Words flow as captions**, not in a box: interim words lighter, a caret while held, the newest line kept in view and older lines faded out at the top (`.bar` scrolls itself in `render()`). The question shrinks once there is text. e2e `long` guards this.
+- **One unprompted motion**: the idle SPACE key dips every few seconds so a passer-by sees what to press; off under reduced motion.
+- **Screens use `#id:not([hidden])`** when they set `display`: an id selector beats `.screen[hidden]` and shows the screen before boot.
+
+Where the ideas come from (checked 2026-12-12):
+
+- Hold-to-talk with release as commit (WhatsApp/Telegram voice messages): https://interfacelineage.com/voice-messages
+- Held quasimode: the body holds the state, but it ships no on-screen hint, so draw the key: https://interfacelineage.com/quasimodes-hold-themselves
+- Walk-up voice booths: one obvious control and a one-line prompt ("Pick up the phone, leave your message"): https://aaslh.org/the-new-york-historical-societys-talk-to-us-phone-booth/ -- https://www.supermassive.uk/projects/interactive-feedback-booth -- https://www.hoxton.ai/sayso
+- Live transcript anatomy (interim vs final, auto-follow): https://ai-patterns.app/patterns/voice/live-transcript
+- Big, simple, standard mic signifier (Google Voice Playbook): https://blog.google/innovation-and-ai/technology/next-billion-users/voice-users-playbook/
 
 ## Modes
 
@@ -55,6 +70,7 @@ What the visitor feels is decided here, not in the CSS. Each rule below fixed a 
 - `lib.test.ts`: one table-driven test per rule; expected values are literals.
 - `selftest.html` step 2 feeds `public/sample.wav` (Windows SAPI voice, 16 kHz mono) into `start(track)` and scores the words: it separates model problems from mic problems. Headless Google Chrome recognised it word for word via cloud.
 - `just speech-check firefox|chrome` drives the installed browser (puppeteer-core; Firefox over WebDriver BiDi, throwaway profile, model download prompt bypassed by a test pref) through self-test step 2 and fails under 70% of words. 2026-12-11: both 100%; Firefox appended a stray "yeah".
+- e2e modes also cover clicks only, the pinned page, and a long answer staying on the page (`long`). Firefox runs too: it is the booth's browser, and the fakes replace only recognition, not its keys, layout or CSS.
 - e2e fakes: `Warm` (separate finals, chatter around the hold), `Growing` (Firefox shape: one growing non-final result, last word withheld until `stop()`; driven by `window.__rec.speak()`), `Cloud`. A new speech bug gets a fake that reproduces it, failing on the old code first.
 - `speech-check` only scores one clip in one session. `ptt-check` drives the real kiosk push-to-talk path and caught the Chrome phrases bug, but the pre-fix `speech.js` (53c3500, repeat and clipped-word bugs) also passes it, with or without a noise bed: synthetic clips do not reproduce those voice bugs. Push-to-talk timing still needs a manual voice test in Firefox.
 - Speech can't be unit-tested without a mic: change `speech.js` -> run `bun run e2e`, then the self-test page by voice in both browsers.

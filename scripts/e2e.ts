@@ -18,7 +18,8 @@ const dataDir = await mkdtemp(join(tmpdir(), "booth-e2e-"));
 const server = Bun.spawn(["bun", join(import.meta.dir, "../src/server.ts")], { env: { ...Bun.env, PORT, DATA_DIR: dataDir }, stdout: "ignore" });
 await sleep(800);
 const pinnedOk: string[] = [];
-for (const mode of ["warm", "growing", "cloud", "pinned", "click"] as const) {
+let longOk = false;
+for (const mode of ["warm", "growing", "cloud", "pinned", "click", "long"] as const) {
 const browser = await launchBrowser(puppeteer, which);
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("pageerror", e.message));
@@ -53,7 +54,7 @@ await page.evaluateOnNewDocument((mode) => {
     stop() { this._t.forEach(clearTimeout); setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [R(mode === "click" ? "tap tap seal" : "let me ride the coaster", true)] }); this.onend?.(); }, 50); }
     abort() { this._t.forEach(clearTimeout); setTimeout(() => this.onend?.(), 10); }
   }
-  (window as any).SpeechRecognition = mode === "warm" ? Warm : mode === "growing" ? Growing : Cloud;
+  (window as any).SpeechRecognition = mode === "warm" ? Warm : mode === "growing" || mode === "long" ? Growing : Cloud;
 }, mode);
 if (mode === "click") {
   // mouse/touchpad only: click a card, press and hold the on-screen SPACE key, click ENTER
@@ -86,6 +87,30 @@ if (mode === "pinned") {
     await sleep(400);
     pinnedOk.push(await page.evaluate(() => document.body.dataset.screen + "|" + document.getElementById("placeholder")!.textContent));
   }
+  await browser.close();
+  continue;
+}
+if (mode === "long") {
+  // a long answer stays on the page: the keys stay in view and the newest word is visible
+  await page.goto(`http://localhost:${PORT}/`);
+  await sleep(200);
+  await page.keyboard.press("1");
+  await sleep(300);
+  await page.keyboard.down("Space");
+  await sleep(100);
+  await page.evaluate((t) => (window as any).__rec.speak(t), "the seal could not dive ".repeat(60) + "LASTWORD");
+  await sleep(300);
+  longOk = await page.evaluate(() => {
+    const bar = document.getElementById("bar")!.getBoundingClientRect();
+    const keys = document.querySelector(".keys")!.getBoundingClientRect();
+    const r = document.createRange();
+    r.selectNodeContents(document.getElementById("live")!.textContent ? document.getElementById("live")! : document.getElementById("said")!);
+    const last = [...r.getClientRects()].at(-1)!;
+    return keys.bottom <= innerHeight && keys.top >= bar.bottom - 1 && last.bottom <= bar.bottom + 1 && last.top >= bar.top;
+  });
+  await page.keyboard.up("Space");
+  await page.keyboard.press("Escape"); // not sent: entries stay at 6
+  await sleep(300);
   await browser.close();
   continue;
 }
@@ -128,6 +153,8 @@ for (const [mode, text] of Object.entries(want)) {
 const pinnedWant = "ask|Sent -- thank you! Hold SPACE to say more.";
 if (!pinnedOk.every((p) => p === pinnedWant) || pinnedOk.length !== 2) { failed = true; console.log("FAIL pinned", pinnedOk); }
 else console.log("ok   pinned stays on the question");
+if (!longOk) { failed = true; console.log("FAIL long answer leaves the page"); }
+else console.log("ok   long answer stays on the page");
 if (entries.length !== 6) { failed = true; console.log("FAIL entries", entries); }
 server.kill();
 await server.exited;
