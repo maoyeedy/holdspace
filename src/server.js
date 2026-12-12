@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { appendFile, constants, copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { join, extname, normalize, resolve } from "node:path";
+import { basename, join, extname, normalize, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { styleText } from "node:util";
 import { cardOf, dataHome, entriesName, isPath, parseConfig, resolveBooth, toCsv, toEntry, toToml, uniqueSlug } from "./lib.js";
@@ -223,7 +223,9 @@ const url = `http://localhost:${port}/`;
 
 // Startup banner: the event, the pages to open, then where its files are.
 const pad = (/** @type {string} */ s) => s.padEnd(9);
-console.log(`\n  ${paint("bold", "holdspace")}  ${paint("dim", "-")}  ${paint("bold", live.cfg.title)}${isNew ? paint("green", "  (new event)") : ""}\n`);
+const folder = join(live.config, "..");
+console.log(`\n  ${pad("event")}${paint("bold", basename(folder))}${isNew ? paint("green", "  (new)") : ""}`);
+console.log(`  ${pad("title")}${live.cfg.title}\n`);
 console.log(`  ${pad("setup")}${paint("cyan", `${url}setup`)}`);
 console.log(`  ${pad("booth")}${paint("cyan", url)}`);
 console.log(`  ${pad("results")}${paint("cyan", `${url}results`)}`);
@@ -231,7 +233,7 @@ if (live.cfg.cards.length > 1) {
   console.log(paint("dim", "\n  one card per window"));
   for (const c of live.cfg.cards) console.log(`  ${pad(c.id.length < 9 ? c.id : c.id.slice(0, 8))}${paint("cyan", `${url}?card=${c.id}`)}`);
 }
-console.log(`\n  ${pad("folder")}${paint("dim", join(live.config, ".."))}`);
+console.log(`\n  ${pad("folder")}${paint("dim", folder)}`);
 console.log(paint("dim", `  ${pad("")}booth.toml, ${entriesName(live.cfg)}`) + "\n");
 
 // A person at a terminal gets the setup page; test runs (no terminal) open nothing.
