@@ -2,7 +2,7 @@
 
 A walk-up feedback stand for playtests and demo days. A visitor picks the game they played, holds SPACE and talks, sees their words live, and presses ENTER. Each entry is one line in `<event>.jsonl`, saved next to the booth's config, with a timestamp.
 
-Voice becomes text in the browser (Web Speech API). With Firefox 160+ that runs on the laptop; no audio is stored anywhere.
+Voice becomes text in the browser (Web Speech API). In Firefox 160+, and in Google Chrome once its speech model is downloaded, that runs on the laptop; no audio is stored anywhere. If Chrome cannot use or download its model, it falls back to its maker's cloud service, and the stand then shows CLOUD instead of LOCAL under the question.
 
 ## Configure
 
@@ -31,7 +31,7 @@ Before the event, in a normal Firefox window:
 2. Click "Download the speech model" if shown; allow the microphone and tick "Remember".
 3. Step 1: pick the microphone and watch the level bar jump when you talk. Step 2: "Recognise the sample" should score 70% or more (this checks the speech model without a mic).
 4. Step 3: hold SPACE, talk, pause, keep talking. Check the live text and the "release -> text final" time.
-5. If Firefox struggles, repeat in Google Chrome (not Chromium: no speech keys).
+5. If Firefox struggles, repeat in Google Chrome (not Chromium: no speech keys). Chrome downloads its own model from the same button and also says LOCAL once it has it.
 
 At the booth: `firefox --kiosk http://localhost:8787` (Alt+F4 exits).
 
@@ -59,7 +59,7 @@ A draft left for 60 s is saved with `unsent: true` and the stand resets.
 
 ## Results
 
-http://localhost:8787/results.html lists entries; `/api/export.csv` downloads them.
+http://localhost:8787/results.html lists entries; `/api/export.csv` downloads them. The word at the top, LOCAL or CLOUD, is where the stand recognised speech in this browser when it last started.
 
 ## Develop
 

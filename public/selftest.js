@@ -100,9 +100,10 @@ $("sample-btn").onclick = async () => {
   r.onerror = (e) => log("sample error " + e.error);
   const ended = new Promise((res) => (r.onend = res));
   r.onstart = () => {
-    // give the model time to load before audio arrives (Firefox drops audio during init)
     $("heard").textContent = "warming up...";
-    const wait = Number(new URLSearchParams(location.search).get("sampleWait") ?? 2500); // ?sampleWait=0 shows the init loss
+    // ?sampleWait=0 plays the sample from the session's first moment: a fresh Firefox 162 session
+    // still scored 100% (2026-12-12), so nothing is lost while the model loads
+    const wait = Number(new URLSearchParams(location.search).get("sampleWait") ?? 2500);
     setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, wait);
   };
   src.onended = () => setTimeout(() => r.stop(), 2000);

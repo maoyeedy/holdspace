@@ -11,6 +11,10 @@
 //   PTT_LOCAL=1 (chrome): keep Chrome's local pack visible, so on-device runs when installed
 //   PTT_LEAD=ms: key-down to the first word of each hold (default 300)
 //   PTT_GAP=ms: quiet between the bystander's last word and the first key-down (default 0: talk right up to the key, the case that leaked)
+//   PTT_WARM=0|1: override the browser's session mode (?warm=..): 0 = one session per hold in Firefox,
+//     1 = a warm session in Chrome. The run also logs when each session ends after release, the
+//     shape of a result object and, where the engine gives them (Chrome 153+), the start and end
+//     time of each result on the session's audio timeline. PTT_TRACE=1 prints every recognizer event.
 import puppeteer from "puppeteer-core";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -59,6 +63,9 @@ try {
   await page.evaluateOnNewDocument((clips: Record<string, string>, cloud: boolean, NOISE: number) => {
     const SR = (window as any).SpeechRecognition;
     if (cloud && SR) SR.available = async () => "unavailable";
+    const w = window as any;
+    w.__dbg = []; // the kiosk's recognizer event log (window.__debug), with page-clock times
+    w.__debug = (m: string) => w.__dbg.push([Math.round(performance.now()), m]);
     (window as any).__status = SR?.available ? SR.available({ langs: ["en-US"], processLocally: true }) : "none";
     localStorage.setItem("booth.mic", "fake");
     let ctx: AudioContext, dest: MediaStreamAudioDestinationNode;
@@ -80,18 +87,23 @@ try {
       return buf.duration * 1000;
     };
   }, b64, which === "chrome" && !Bun.env.PTT_LOCAL, Number(Bun.env.PTT_NOISE ?? 0.02));
-  await page.goto(`http://localhost:${PORT}/?game=1`);
+  await page.goto(`http://localhost:${PORT}/?game=1${Bun.env.PTT_WARM ? "&warm=" + Bun.env.PTT_WARM : ""}`);
   await page.waitForFunction(() => !document.getElementById("ask")!.hidden, { timeout: 15000 });
   const bar = () => page.evaluate(() => (document.getElementById("said")!.textContent + " " + document.getElementById("live")!.textContent).trim());
   const error = () => page.evaluate(() => { const e = document.getElementById("error")!; return e.hidden ? "" : e.textContent; });
   await Bun.sleep(3000); // warm session and model load
-  console.log("on-device status:", await page.evaluate(() => (window as any).__status), "mode:", await page.evaluate(() => document.body.dataset.mic));
+  const dbg = () => page.evaluate(() => (window as any).__dbg as [number, string][]);
+  const shape = (await dbg()).find(([, m]) => m.startsWith("shape"));
+  console.log("on-device status:", await page.evaluate(() => (window as any).__status), "mode:", await page.evaluate(() => document.body.dataset.mic), "label:", await page.evaluate(() => document.getElementById("mode")!.textContent));
+  if (shape) console.log("result shape:", shape[1]);
   await Bun.sleep(await page.evaluate(() => (window as any).__play("chatter")) + Number(Bun.env.PTT_GAP ?? 0)); // bystander, no key down
 
   const holds: string[] = [];
   for (const k of ["a", "b"] as const) {
     const before = await bar();
+    const down = await page.evaluate(() => performance.now());
     await page.keyboard.down("Space");
+    console.log(`hold ${k}: key-down at ${(down / 1000).toFixed(2)} s on the page clock`);
     await Bun.sleep(Number(Bun.env.PTT_LEAD ?? 300)); // key-down to first word
     const ms = await page.evaluate((k) => (window as any).__play(k), k);
     const played = Date.now();
@@ -101,6 +113,7 @@ try {
       await Bun.sleep(20);
     }
     console.log(`hold ${k}: first text ${first} ms after the first word`); // release on the heels of the last word
+    const up = await page.evaluate(() => performance.now()); // just before the key-up
     await page.keyboard.up("Space");
     const rel = Date.now();
     if (k === "b") { await page.keyboard.press("Enter"); break; }
@@ -112,13 +125,20 @@ try {
     }
     const lag = Date.now() - rel;
     console.log(`hold ${k}: "${got.slice(before.length).trim()}" (last word after ${lag} ms)`);
+    const ended = await page.evaluate((up) => ((window as any).__dbg as [number, string][]).find(([t, m]) => m === "end" && t >= up)?.[0], up);
+    // the end commits the last words; Chrome often ends the session by itself just before the key-up
+    console.log(`hold ${k}: session ended ${ended ? "within " + Math.round(ended - up) + " ms of the key-up" : "before the key-up, or not at all"}`);
     check(lag <= 2000, `hold ${k}: last word "${LAST[k]}" shown within 2 s of release`);
     holds.push(got.slice(before.length));
     await Bun.sleep(2000); // pause to think
   }
   await Bun.sleep(4000);
+  const stamp = await page.evaluate(() => (window as any).__dbg.filter(([, m]) => m.includes(" start ")).map(([t, m]) => [t, m]) as [number, string][]);
+  if (!stamp.length) console.log("no result carries speechStartTime in this engine");
+  for (const [t, m] of stamp) console.log(`  ${(t / 1000).toFixed(2)} s ${m}`);
   const err = await error();
   if (err) console.log("kiosk error:", err);
+  if (Bun.env.PTT_TRACE) for (const [t, m] of await dbg()) console.log(`  ${(t / 1000).toFixed(3)} s ${m}`); // every recognizer event
   const files = await readdir(dataDir);
   const entry = files.length ? JSON.parse((await readFile(join(dataDir, files[0]!), "utf8")).trim().split("\n").at(-1)!).text ?? "" : "";
   console.log(`saved: "${entry}"`);
