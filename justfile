@@ -18,7 +18,7 @@ test:
 
 # Type-check src/ and public/ (JavaScript, checkJs with JSDoc types)
 check:
-    bunx tsc --noEmit && bunx tsc -p public
+    bun check --no-script -i && bun check --no-script -i -p public
 
 # Kiosk flow with a fake recognizer in the installed Google Chrome
 e2e:

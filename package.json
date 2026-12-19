@@ -18,15 +18,14 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "bun test",
-    "check": "tsc --noEmit",
+    "check": "bun check --no-script -i && bun check --no-script -i -p public",
     "e2e": "bun scripts/e2e.ts",
     "speech-check": "bun scripts/speech-check.ts"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "latest",
-    "puppeteer-core": "latest",
-    "@types/node": "latest"
+    "@types/bun": "1.5.0",
+    "@types/node": "26.6.12",
+    "puppeteer-core": "26.1.0"
   },
   "description": "Walk-up voice feedback stand for playtests and demo days (Google Chrome on-device speech)",
   "engines": {

@@ -4,3 +4,5 @@ node_modules/
 data/
 # just shots output; copy the picks into docs/ for the README
 shots/
+# bun check --incremental cache, written beside each tsconfig
+*.tsbuildinfo

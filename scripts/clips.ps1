@@ -1,3 +1,4 @@
+# Stays PowerShell: Windows-only surface (System.Speech/SAPI speech synthesizer), no Bun equivalent.
 # Regenerates the push-to-talk test clips in scripts/clips/ (Windows SAPI voice, 16 kHz mono WAV).
 # Run: pwsh -nop -File scripts/clips.ps1. Keep the texts in sync with CLIPS in scripts/ptt-check.ts.
 Add-Type -AssemblyName System.Speech

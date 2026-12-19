@@ -10,6 +10,12 @@
     ],
     "allowJs": true,
     "checkJs": true,
+    // strict stays off on purpose: public/*.js is plain browser JavaScript with no JSDoc
+    // types. Enabling strict surfaced findings in every file (implicit-any parameters and
+    // variables, possibly-null getElementById results, unknown catch variables); the precise
+    // fixes mean annotating every function signature and making null-guard behavior decisions
+    // across the kiosk, setup, speech and selftest pages. src/ is strict; public/ stays
+    // checkJs-only until the browser layer is annotated deliberately.
     "strict": false,
     "noEmit": true,
     "skipLibCheck": true,
