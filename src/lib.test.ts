@@ -47,9 +47,24 @@ test("toEntry rejects a non-string card, a non-string question and a non-boolean
   for (const body of cases) expect(typeof toEntry(body, cfg, now)).toBe("string");
 });
 
-test("toEntry stores every non-empty answer, however long the text is", () => {
+test("toEntry keeps answers beyond the former 4000-code-unit cap", () => {
   const text = "x".repeat(5000);
   expect(toEntry({ card: "idea", text }, cfg, now)).toMatchObject({ card: "idea", text });
+});
+
+test("toEntry caps new answers at 16000 Unicode code points without truncating them", () => {
+  const emoji = String.fromCodePoint(0x1f600);
+  const cases: [string, string | object][] = [
+    ["x".repeat(16000), { card: "idea", text: "x".repeat(16000) }],
+    ["x".repeat(16001), "text exceeds the 16000-character limit"],
+    [emoji.repeat(16000), { card: "idea", text: emoji.repeat(16000) }],
+    [emoji.repeat(16001), "text exceeds the 16000-character limit"],
+  ];
+  for (const [text, want] of cases) {
+    const got = toEntry({ card: "idea", text }, cfg, now);
+    if (typeof want === "string") expect(got).toBe(want);
+    else expect(got).toMatchObject(want);
+  }
 });
 
 test("a booth has one to eight cards, each with a unique slug id", () => {
@@ -102,6 +117,30 @@ test("CSV quotes every cell so commas, quotes and newlines survive", () => {
     { ts: "t", card: null, game: "g", question: "q", text: "old" },
   ]);
   expect(csv).toBe('ts,card,question,text,unsent\n"t","c","q","say ""hi"", ok",""\n"t","g","q","old",""\n');
+});
+
+test("CSV prefixes formula-like cells with a tab inside the quotes", () => {
+  const cases: [string, string][] = [
+    ["=1+1", '"\t=1+1"'],
+    ["+1+1", '"\t+1+1"'],
+    ["-1+1", '"\t-1+1"'],
+    ["@SUM(1,1)", '"\t@SUM(1,1)"'],
+    ["\t=1+1", '"\t\t=1+1"'],
+    ["\r=1+1", '"\t\r=1+1"'],
+    ["\n=1+1", '"\t\n=1+1"'],
+    ["  =1+1", '"\t  =1+1"'],
+    ["\uFF1D1+1", '"\t\uFF1D1+1"'],
+    ["\uFF0B1+1", '"\t\uFF0B1+1"'],
+    ["\uFF0D1+1", '"\t\uFF0D1+1"'],
+    ["\uFF201+1", '"\t\uFF201+1"'],
+    ["safe =1+1", '"safe =1+1"'],
+    ["1+1", '"1+1"'],
+    ["", '""'],
+  ];
+  for (const [text, cell] of cases) {
+    const csv = toCsv([{ ts: "t", card: null, question: "q", text }]);
+    expect(csv, JSON.stringify(text)).toBe(`ts,card,question,text,unsent\n"t","","q",${cell},""\n`);
+  }
 });
 
 test("a start argument with a slash, a leading dot or .toml is a path; anything else an event name", () => {

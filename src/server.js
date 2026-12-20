@@ -235,13 +235,35 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-/** Reads a JSON object body. A malformed body is a 400 "invalid JSON body"; a valid JSON value
- *  that is not an object (an array, null, a number, a string) is a 400 body-shape error. Neither
- *  reaches a handler. @param {import("node:http").IncomingMessage} req @returns {Promise<Record<string, unknown>>} */
+const MAX_JSON_BYTES = 1024 * 1024;
+
+/** A request failure with its HTTP status. */
+class RequestError extends Error {
+  /** @param {number} status @param {string} message */
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Reads a JSON object body up to 1 MiB. A malformed body is a 400 "invalid JSON body"; a valid
+ *  JSON value that is not an object is a 400 body-shape error. Larger bodies are 413 and never
+ *  reach a handler. @param {import("node:http").IncomingMessage} req @returns {Promise<Record<string, unknown>>} */
 async function readJsonObject(req) {
   /** @type {Buffer[]} */
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  let tooLarge = Number(req.headers["content-length"]) > MAX_JSON_BYTES;
+  for await (const chunk of req) {
+    // Drain an oversized body without retaining it or destroying the socket before 413.
+    if (tooLarge) continue;
+    size += chunk.length;
+    if (size > MAX_JSON_BYTES) {
+      tooLarge = true;
+      chunks.length = 0;
+    } else chunks.push(chunk);
+  }
+  if (tooLarge) throw new RequestError(413, `JSON body exceeds the ${MAX_JSON_BYTES}-byte limit`);
   const body = Buffer.concat(chunks).toString("utf8");
   /** @type {unknown} */
   let parsed;
@@ -361,6 +383,10 @@ const server = createServer(async (req, res) => {
     if (body === null) return res.writeHead(404).end("not found");
     res.writeHead(200, { "content-type": MIME[extname(name)] ?? "application/octet-stream" }).end(body);
   } catch (err) {
+    if (err instanceof RequestError) {
+      req.resume();
+      return json(err.status, { error: err.message });
+    }
     json(400, { error: err instanceof Error ? err.message : String(err) });
   }
 });

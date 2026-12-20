@@ -37,6 +37,8 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 
 - Entries are only appended (`answers.jsonl`); nothing rewrites or deletes them. Older configs and entries (`[[game]]`, `question`, `event`, an entry's `game`) still read.
 - A non-empty answer is never rejected for a stale config: the kiosk posts its full `card` and `question`, and a removed card keeps its id and the question shown without truncation.
+- JSON mutation bodies over 1048576 bytes get 413; the reader drains the excess and retains at most the limit. Normalized new answers over 16000 Unicode code points get 400. Nothing is truncated, and existing JSONL history has no size cap.
+- CSV export prefixes formula-like cells with a tab inside the quotes to reduce spreadsheet formula execution; raw JSONL answers never change. This is not a universal spreadsheet sanitizer.
 - Answer appends, config mutations and entry reads are serialized. A missing entries file means zero answers; any other read error or malformed/non-object JSONL line fails with its path and line number, never silently skipped or treated as empty.
 - Config writes go through `booth.toml.tmp` + rename; the first edit of a run copies the old file to `booth.toml.bak`. Example copies and new events never overwrite (`COPYFILE_EXCL`, `wx`).
 - A new card never reuses an id already used, including ids found only in the entries; identical new cards keep distinct ids through setup save responses.

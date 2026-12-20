@@ -50,6 +50,9 @@ export const entriesName = (cfg) => (cfg.event ? `${cfg.event}.jsonl` : "answers
 /** The card an entry answered; older entries call it game. @param {Entry} e */
 export const cardOf = (e) => e.card ?? e.game ?? null;
 
+/** New answers are rejected, never truncated, above this normalized Unicode code-point count. */
+const MAX_ANSWER_CODE_POINTS = 16_000;
+
 /** Validates a posted entry against the config; returns the entry to store or an error message.
  *  @param {unknown} body @param {Config} cfg @param {Date} now @returns {Entry | string} */
 export function toEntry(body, cfg, now) {
@@ -57,6 +60,7 @@ export function toEntry(body, cfg, now) {
   const b = /** @type {Record<string, unknown>} */ (body);
   const text = typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim() : "";
   if (!text) return "text is empty";
+  if (Array.from(text).length > MAX_ANSWER_CODE_POINTS) return `text exceeds the ${MAX_ANSWER_CODE_POINTS}-character limit`;
   if (b.card != null && typeof b.card !== "string") return "card must be a string or null";
   if (b.question !== undefined && typeof b.question !== "string") return "question must be a string";
   if (b.unsent !== undefined && typeof b.unsent !== "boolean") return "unsent must be a boolean";
@@ -71,9 +75,17 @@ export function toEntry(body, cfg, now) {
   return entry;
 }
 
+/** Quoting alone does not stop spreadsheet formulas. A tab inside the quotes is OWASP's
+ *  observed Excel-resistant mitigation; it changes only this export, never the raw JSONL. */
+const FORMULA_PREFIX = /^\s*[=+\-@\t\r\n\uff0b\uff0d\uff1d\uff20]/;
+
 /** @param {Entry[]} entries @returns {string} */
 export function toCsv(entries) {
-  const cell = (/** @type {unknown} */ v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const cell = (/** @type {unknown} */ v) => {
+    const text = String(v ?? "");
+    const safe = FORMULA_PREFIX.test(text) ? `\t${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const head = ["ts", "card", "question", "text", "unsent"];
   const rows = entries.map((e) => [e.ts, cardOf(e) ?? "", e.question, e.text, e.unsent ? "yes" : ""].map(cell).join(","));
   return [head.join(","), ...rows].join("\n") + "\n";

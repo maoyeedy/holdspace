@@ -173,6 +173,25 @@ test("[answers] Download CSV waits for the download event with exact quoted byte
   expect(await readFile(path, "utf8")).toBe(expected);
 });
 
+test("[answers] Download CSV prefixes formula-like cells but preserves raw JSONL", async ({ page, booth }) => {
+  const entry = {
+    ts: "2026-11-02T10:00:00.000Z",
+    card: "=card",
+    question: "+question",
+    text: "@SUM(1,1)",
+  };
+  const raw = `${JSON.stringify(entry)}\n`;
+  const dataFile = join(booth.dir, "answers.jsonl");
+  await writeFile(dataFile, raw);
+  await page.goto(`${booth.url}${SETUP}`);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#csv").click()]);
+  const path = await download.path();
+  if (path === null) throw new Error("download has no local path");
+  const expected = "ts,card,question,text,unsent\n" + '"2026-11-02T10:00:00.000Z","\t=card","\t+question","\t@SUM(1,1)",""\n';
+  expect(await readFile(path, "utf8")).toBe(expected);
+  expect(await readFile(dataFile, "utf8")).toBe(raw);
+});
+
 test("[answers] wide setup places cards left of answers and a narrow viewport stacks answers below", async ({ page, booth }) => {
   await page.goto(`${booth.url}${SETUP}`);
   await expect(page.locator(".s-card")).toHaveCount(3);
