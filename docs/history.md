@@ -54,3 +54,5 @@ The deterministic browser modes moved from a monolithic Puppeteer script to Play
 The first self-test spec reproduced `cfg.games.flatMap` throwing before the sample and voice handlers were installed. It now reads `cfg.cards`; the real `speech-check` subsequently recognized the sample with 100% of words. This is why browser exceptions are failures rather than log lines.
 
 The sent-screen spec caught another visible gap: SPACE started the next recognition session without calling `pressed(true)`, so the on-screen key did not show the hold until a repeat keydown. The sent-screen branch now sets the same signifier as the ordinary ask-screen branch, with the failing spec reproduced before the one-line fix.
+
+The setup specs reproduced a data-safety bug with two identical new cards: the server assigned distinct ids, but the client matched id-less cards by name and question and gave both local editors the first id, so the next save was rejected. The client now keeps the filtered complete-card array and reads returned ids by its order, which the server preserves; the regression spec checks both editors' links and the second saved config.
