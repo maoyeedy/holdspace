@@ -38,7 +38,8 @@ const exists = (/** @type {string} */ p) =>
     () => true,
     () => false,
   );
-const HOME = normalize(process.env.HOLDSPACE_HOME ?? dataHome(process.platform, process.env, homedir()));
+// An empty HOLDSPACE_HOME is unset: normalize("") would resolve to the cwd, not the default home.
+const HOME = normalize(process.env.HOLDSPACE_HOME || dataHome(process.platform, process.env, homedir()));
 
 /** @returns {Promise<string[]>} the event folders in HOME */
 async function listEvents() {
@@ -154,7 +155,7 @@ async function readEntries() {
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!line) continue; // a trailing newline is not an answer
+    if (i === lines.length - 1 && line === "") continue; // only the final newline is not an answer
     /** @type {unknown} */
     let entry;
     try {
@@ -165,6 +166,22 @@ async function readEntries() {
     }
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
       throw new Error(`${live.dataFile}: line ${i + 1} is not an entry object`);
+    }
+    const e = /** @type {Record<string, unknown>} */ (entry);
+    // Legacy entries may lack card/question (the card was `game` once); every field that is
+    // present keeps its type, and ts/text are non-empty strings -- without them the line is not an answer.
+    if (
+      typeof e.ts !== "string" ||
+      e.ts === "" ||
+      Number.isNaN(Date.parse(e.ts)) ||
+      typeof e.text !== "string" ||
+      e.text === "" ||
+      (e.card !== undefined && e.card !== null && typeof e.card !== "string") ||
+      (e.question !== undefined && typeof e.question !== "string") ||
+      (e.unsent !== undefined && typeof e.unsent !== "boolean") ||
+      (e.game !== undefined && e.game !== null && typeof e.game !== "string")
+    ) {
+      throw new Error(`${live.dataFile}: line ${i + 1} has invalid entry fields`);
     }
     entries.push(/** @type {Entry} */ (entry));
   }
@@ -218,52 +235,116 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-/** @param {import("node:http").IncomingMessage} req @returns {Promise<any>} */
-async function readJson(req) {
-  let body = "";
-  for await (const chunk of req) body += chunk;
+/** Reads a JSON object body. A malformed body is a 400 "invalid JSON body"; a valid JSON value
+ *  that is not an object (an array, null, a number, a string) is a 400 body-shape error. Neither
+ *  reaches a handler. @param {import("node:http").IncomingMessage} req @returns {Promise<Record<string, unknown>>} */
+async function readJsonObject(req) {
+  /** @type {Buffer[]} */
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const body = Buffer.concat(chunks).toString("utf8");
+  /** @type {unknown} */
+  let parsed;
   try {
-    return JSON.parse(body);
+    parsed = JSON.parse(body);
   } catch {
-    return null;
+    throw new Error("invalid JSON body");
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("body must be a JSON object");
+  }
+  return /** @type {Record<string, unknown>} */ (parsed);
+}
+
+/** Security headers on every response: no MIME sniffing, no referrer, no framing. The CSP keeps
+ *  'self' for the external scripts, self-hosted fonts, sample audio and API fetches; the self-test
+ *  page carries one inline <style> block, so styles also allow 'unsafe-inline'. Web Speech needs no directive. */
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+  "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
+};
+
+/** The only Host values that may talk to this server: loopback names with its actual port. A
+ *  rebinding domain is none of these, so it is refused before any route runs. */
+const LOOPBACK_HOSTS = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
+
+/** Known API paths and their methods: a wrong method is a 405 with Allow, never a static 404
+ *  or a successful read. @type {Record<string, string[]>} */
+const API_METHODS = {
+  "/api/config": ["GET", "PUT"],
+  "/api/entries": ["GET"],
+  "/api/export.csv": ["GET"],
+  "/api/feedback": ["POST"],
+  "/api/setup": ["GET"],
+};
+
+/** API mutations accept only a JSON media type (a charset parameter is fine): a text/plain simple
+ *  request is a cross-site request and is refused before its body is read.
+ *  @param {import("node:http").IncomingMessage} req */
+function hasJsonType(req) {
+  const type = req.headers["content-type"];
+  return typeof type === "string" && type.split(";", 1)[0].trim().toLowerCase() === "application/json";
 }
 
 const server = createServer(async (req, res) => {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
   /** @param {number} status @param {unknown} data */
   const json = (status, data) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(data));
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   const method = req.method ?? "GET";
+  const host = req.headers.host;
+  if (typeof host !== "string" || !LOOPBACK_HOSTS.has(host.toLowerCase())) {
+    req.resume(); // drain the socket without reading the body
+    return res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("forbidden");
+  }
   try {
-    if (path === "/api/config" && method === "GET") return json(200, live.cfg);
-    if (path === "/api/entries") return json(200, await serialized(readEntries));
-    if (path === "/api/export.csv") {
-      const entries = await serialized(readEntries);
-      return res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="answers.csv"` }).end(toCsv(entries));
-    }
-    if (path === "/api/feedback" && method === "POST") {
-      const body = await readJson(req);
-      const entry = toEntry(body, live.cfg, new Date());
-      if (typeof entry === "string") return json(400, { error: entry });
-      await serialized(() => appendFile(live.dataFile, JSON.stringify(entry) + "\n"));
-      return json(200, { ok: true });
-    }
-    if (path === "/api/setup") return json(200, setupState());
-    if (path === "/api/config" && method === "PUT") {
-      // The setup page edits the title and the cards; the language stays.
-      const b = (await readJson(req)) ?? {};
+    const allowed = API_METHODS[path];
+    if (allowed) {
+      if (!allowed.includes(method)) {
+        req.resume();
+        return res.writeHead(405, { allow: allowed.join(", "), "content-type": "text/plain; charset=utf-8" }).end("method not allowed");
+      }
+      // Every non-GET method on an API path is a mutation with a JSON body.
+      if (method !== "GET" && !hasJsonType(req)) {
+        req.resume();
+        return json(415, { error: "content-type must be application/json" });
+      }
+      if (path === "/api/config" && method === "GET") return json(200, live.cfg);
+      if (path === "/api/entries") return json(200, await serialized(readEntries));
+      if (path === "/api/export.csv") {
+        const entries = await serialized(readEntries);
+        return res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="answers.csv"` }).end(toCsv(entries));
+      }
+      if (path === "/api/feedback") {
+        const body = await readJsonObject(req);
+        const entry = toEntry(body, live.cfg, new Date());
+        if (typeof entry === "string") return json(400, { error: entry });
+        await serialized(() => appendFile(live.dataFile, JSON.stringify(entry) + "\n"));
+        return json(200, { ok: true });
+      }
+      if (path === "/api/setup") return json(200, setupState());
+      // path === "/api/config" && method === "PUT": the setup page edits the title and the cards;
+      // the language stays.
+      const b = await readJsonObject(req);
       const state = await serialized(async () => {
         // A new card gets its id once, from its name; the id stays when the name changes (entries use it).
         // Ids already in the entries stay taken, so a new card never inherits a removed card's answers.
         /** @type {any[]} */
         const sent = Array.isArray(b.cards) ? b.cards : [];
+        for (const c of sent) {
+          if (typeof c !== "object" || c === null || Array.isArray(c)) throw new Error("each card must be an object");
+        }
         /** @type {string[]} */
         const ids = [...sent.map((c) => c.id).filter(Boolean), ...live.cfg.cards.map((c) => c.id), ...(await readEntries()).map((e) => cardOf(e) ?? "")];
         const cards = sent.map((c) => {
-          if (c.id) return c;
-          const id = uniqueSlug(String(c.name ?? ""), ids, "card");
+          // Keep client-controlled keys out of the TOML; parseConfig validates these fields below.
+          const clean = { id: c.id, name: c.name, question: c.question, color: c.color, hints: c.hints };
+          if (clean.id) return clean;
+          const id = uniqueSlug(String(clean.name ?? ""), ids, "card");
           ids.push(id);
-          return { ...c, id };
+          return { ...clean, id };
         });
         const text = toToml({ ...live.cfg, title: String(b.title ?? ""), cards });
         parseConfig(text); // throws on a bad or missing card: nothing is written
@@ -286,8 +367,15 @@ const server = createServer(async (req, res) => {
 // localhost: speech recognition needs a secure context, and localhost is one.
 await new Promise((ok) => {
   server.once("error", (/** @type {NodeJS.ErrnoException} */ err) => {
-    if (err.code !== "EADDRINUSE") throw err;
-    console.error(`Port ${port} is in use: is holdspace already running? Close it, or start with PORT=${port + 1}.`);
+    if (err.code === "EADDRINUSE") {
+      // Never suggest an invalid port: the neighbour of 65535 is 65534.
+      const alt = port === 65535 ? port - 1 : port + 1;
+      console.error(`Port ${port} is in use: is holdspace already running? Close it, or start with PORT=${alt}.`);
+    } else if (err.code === "EACCES") {
+      console.error(`Port ${port} is privileged: start with a port above 1024, for example PORT=8788.`);
+    } else {
+      console.error(`Cannot listen on port ${port}: ${err.message}`);
+    }
     process.exit(1);
   });
   server.listen(port, "localhost", () => ok(undefined));

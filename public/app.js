@@ -11,6 +11,7 @@ let idleTimer = 0;
 let talker = null;
 let sentTimer = 0;
 let sending = false; // a send or the idle unsent save is in flight: no overlapping save
+let saveFailed = false; // a failed save needs an explicit ENTER; idle must not retry it
 let spaceBlocked = false; // SPACE pressed during a save stays ignored until key-up
 // ?card=<id> or ?card=<1-based index> pins the stand to one card: no picker, no thanks screen.
 const pinned = (() => {
@@ -58,7 +59,8 @@ function fitCards() {
   const box = $("cards");
   if (box.offsetParent === null) return;
   const set = (px) => box.style.setProperty("--fit", px + "px");
-  fit(set, () => [...box.querySelectorAll(".card > span")].every(fits), innerWidth * 0.034, innerWidth * 0.008);
+  // Extreme names shrink to a 1px floor instead of being cut at a viewport-dependent floor.
+  fit(set, () => [...box.querySelectorAll(".card > span")].every(fits), innerWidth * 0.034, 1);
 }
 
 // A long question shrinks so the answer and the keys keep their room: at most a third of the screen.
@@ -97,6 +99,7 @@ function renderCards() {
 
 function home() {
   if (sending) return;
+  saveFailed = false;
   talker?.clear();
   card = null;
   setAccent(null);
@@ -107,6 +110,7 @@ function home() {
 
 function ask(c) {
   if (sending) return;
+  saveFailed = false;
   card = c;
   setAccent(c.color);
   $("card-name").textContent = c.name;
@@ -132,8 +136,9 @@ function render(said, live) {
 
 function poke() {
   clearTimeout(idleTimer);
-  if (document.body.dataset.screen !== "ask") return;
+  if (document.body.dataset.screen !== "ask" || sending || saveFailed) return;
   idleTimer = setTimeout(async () => {
+    if (saveFailed) return;
     if (talker?.busy()) return poke();
     if (sending) return poke(); // a send is in flight: the idle save must not overlap it
     const text = talker?.text() ?? "";
@@ -144,6 +149,8 @@ function poke() {
         await save(text, true, c);
       } catch (err) {
         // Keep the draft for an explicit ENTER; the server may already have appended it.
+        saveFailed = true;
+        clearTimeout(idleTimer);
         showError(`Could not save (${err.message}). Please tell the person at the booth.`);
         return;
       } finally {
@@ -164,7 +171,16 @@ async function save(text, unsent = false, forCard = card) {
     // page has changed the config since this page loaded
     body: JSON.stringify({ card: forCard.id, question: forCard.question, text, unsent }),
   });
-  if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
+  if (!res.ok) {
+    let message = res.statusText ? `${res.status} ${res.statusText}` : `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body && typeof body.error === "string") message = body.error;
+    } catch {
+      // A non-JSON error body (a proxy or crash page): the status is the useful message.
+    }
+    throw new Error(message);
+  }
 }
 
 async function send() {
@@ -182,12 +198,16 @@ async function send() {
       $("bar").classList.add("nudge");
       return;
     }
+    saveFailed = false;
     try {
       await save(text, false, c);
     } catch (err) {
+      saveFailed = true;
+      clearTimeout(idleTimer);
       showError(`Could not save (${err.message}). Please tell the person at the booth.`);
       return;
     }
+    $("error").hidden = true;
     talker.clear();
     if (noPicker()) {
       // stay on the question: the same visitor can keep talking, the next one just steps up
@@ -267,6 +287,7 @@ talkBtn.addEventListener("pointerdown", (e) => {
 });
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
   talkBtn.addEventListener(ev, () => {
+    spaceBlocked = false; // a pointer hold has no SPACE key-up to rearm the key
     pressed(false);
     talker?.release();
   });
@@ -279,10 +300,15 @@ function pressed(on) {
 
 function escape() {
   if (sending || !talker) return;
-  if (talker.text()) {
-    talker.clear();
-    $("error").hidden = true;
-  } else if (!noPicker()) home();
+  saveFailed = false;
+  const held = talker.holding() || document.body.classList.contains("holding");
+  const hadText = Boolean(talker.text());
+  if (held) spaceBlocked = true; // key repeat cannot resurrect the cleared hold before key-up
+  pressed(false);
+  talker.clear();
+  document.body.dataset.mic = "idle";
+  if (hadText) $("error").hidden = true;
+  else if (!noPicker()) home();
 }
 
 addEventListener("keydown", (e) => {

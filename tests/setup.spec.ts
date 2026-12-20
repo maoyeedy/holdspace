@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import type { Route } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const SETUP = "/setup";
@@ -337,4 +338,31 @@ test("[setup] an HTTP save error keeps the server's actionable message", async (
   await page.locator("#title").fill("Too many cards");
   await expect(page.locator("#status")).toHaveText("Not saved: at most 8 cards");
   await expect(page.locator("#status")).toHaveClass(/bad/);
+});
+
+test("[setup] an unreadable initial /api/setup shows the red status and arms no polling", async ({ page, booth }) => {
+  await page.clock.install();
+  let entriesHits = 0;
+  await page.route("**/api/entries", (route) => {
+    entriesHits++;
+    return route.continue();
+  });
+  const modes: [string, (route: Route) => unknown][] = [
+    ["a network failure", (route) => route.abort()],
+    ["an HTTP error", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) })],
+    ["malformed JSON", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>not json</html>" })],
+    ["an invalid response shape", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) })],
+  ];
+  for (const [name, respond] of modes) {
+    await page.unroute("**/api/setup");
+    await page.route("**/api/setup", respond);
+    await page.goto(`${booth.url}${SETUP}`);
+    // The red status shows instead of a blank page or an uncaught rejection (the page fixture
+    // fails the test on any uncaught browser error).
+    await expect(page.locator("#status"), name).toHaveClass(/bad/);
+    await expect(page.locator("#status"), name).not.toHaveText("Saves as you type");
+    // Past one 5 s poll interval: no entries poll was armed.
+    await page.clock.runFor(8000);
+    expect(entriesHits, name).toBe(0);
+  }
 });

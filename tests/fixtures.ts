@@ -50,8 +50,10 @@ async function startBooth(): Promise<{ booth: Booth; close(): Promise<void> }> {
   const dir = await mkdtemp(join(tmpdir(), "holdspace-playwright-"));
   const port = await unusedPort();
   const url = `http://localhost:${port}`;
+  const env: Record<string, string | undefined> = { ...process.env, PORT: String(port), NO_COLOR: "1" };
+  delete env.FORCE_COLOR; // Playwright injects it; Node would warn about the conflicting NO_COLOR.
   const child = spawn("node", [join(ROOT, "src/server.js"), dir], {
-    env: { ...process.env, PORT: String(port), NO_COLOR: "1" },
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";

@@ -298,3 +298,91 @@ test("[answers] an autosave updates answer card labels without rebuilding the li
   await expect(answers.first()).toHaveAttribute("data-pw-keep", "yes");
   await expect(answers.first().locator(".a-card")).toHaveText("Renamed card");
 });
+
+test("[answers] a shrunk answers file is an error that keeps the last good list, and a restored prefix recovers by prepending only true additions", async ({ page, booth }) => {
+  const first = { ts: "2026-11-02T09:00:00.000Z", card: "worked", question: "What worked for you?", text: "keep me" };
+  const second = { ts: "2026-11-02T10:00:00.000Z", card: "didnt", question: "What didn't work, or got in the way?", text: "also keep me" };
+  const file = join(booth.dir, "answers.jsonl");
+  await writeFile(file, `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`);
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  const answers = page.locator("#answers .answer");
+  await expect(answers).toHaveCount(2);
+  await page.clock.pauseAt(Date.now() + 100);
+  // Mark the oldest node: an error keeps the last good DOM instead of rebuilding the list.
+  await answers.nth(1).evaluate((el) => el.setAttribute("data-pw-keep", "yes"));
+  // The file shrinks: the newest line is gone.
+  await writeFile(file, `${JSON.stringify(first)}\n`);
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#status")).toContainText("Could not read answers");
+  await expect(answers).toHaveCount(2);
+  await expect(answers.nth(1)).toHaveAttribute("data-pw-keep", "yes");
+  await expect(answers.nth(1).locator(".a-text")).toHaveText("keep me");
+  await expect(page.locator("#count")).toHaveText("2");
+  // The original prefix returns with one true addition: recover and prepend only that addition.
+  const third = { ts: "2026-11-02T11:00:00.000Z", card: "idea", question: "If you could change one thing, what would it be?", text: "new answer" };
+  await writeFile(file, `${JSON.stringify(first)}\n${JSON.stringify(second)}\n${JSON.stringify(third)}\n`);
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveText("Saves as you type");
+  await expect(page.locator("#status")).not.toHaveClass(/bad/);
+  await expect(answers).toHaveCount(3);
+  await expect(answers.nth(0).locator(".a-text")).toHaveText("new answer");
+  await expect(answers.nth(2)).toHaveAttribute("data-pw-keep", "yes");
+  await expect(page.locator("#count")).toHaveText("3");
+});
+
+test("[answers] a same-length edit to a rendered entry is an error and the last good list stays", async ({ page, booth }) => {
+  const first = { ts: "2026-11-02T09:00:00.000Z", card: "worked", question: "What worked for you?", text: "keep me" };
+  const second = { ts: "2026-11-02T10:00:00.000Z", card: "didnt", question: "What didn't work, or got in the way?", text: "also keep me" };
+  const file = join(booth.dir, "answers.jsonl");
+  await writeFile(file, `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`);
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  const answers = page.locator("#answers .answer");
+  await expect(answers).toHaveCount(2);
+  await page.clock.pauseAt(Date.now() + 100);
+  await answers.first().evaluate((el) => el.setAttribute("data-pw-keep", "yes"));
+  // Same number of lines, but the newest entry's text changed on disk.
+  await writeFile(file, `${JSON.stringify(first)}\n${JSON.stringify({ ...second, text: "edited on disk" })}\n`);
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#status")).toContainText("Could not read answers");
+  await expect(answers).toHaveCount(2);
+  await expect(answers.first()).toHaveAttribute("data-pw-keep", "yes");
+  await expect(answers.first().locator(".a-text")).toHaveText("also keep me");
+  await expect(page.locator("#count")).toHaveText("2");
+  // The original prefix returns with a true addition: recover and prepend only it.
+  const third = { ts: "2026-11-02T11:00:00.000Z", card: "idea", question: "If you could change one thing, what would it be?", text: "new answer" };
+  await writeFile(file, `${JSON.stringify(first)}\n${JSON.stringify(second)}\n${JSON.stringify(third)}\n`);
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveText("Saves as you type");
+  await expect(page.locator("#status")).not.toHaveClass(/bad/);
+  await expect(answers).toHaveCount(3);
+  await expect(answers.nth(0).locator(".a-text")).toHaveText("new answer");
+  await expect(answers.nth(1)).toHaveAttribute("data-pw-keep", "yes");
+  await expect(page.locator("#count")).toHaveText("3");
+});
+
+test("[answers] a changed answers prefix leaves a red save failure owning the status", async ({ page, booth }) => {
+  const before = await booth.config();
+  const entry = { ts: "2026-11-02T10:00:00.000Z", card: "worked", question: "What worked for you?", text: "keep me" };
+  const file = join(booth.dir, "answers.jsonl");
+  await writeFile(file, `${JSON.stringify(entry)}\n`);
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator("#answers .answer")).toHaveCount(1);
+  await page.clock.pauseAt(Date.now() + 100);
+  await page.route("**/api/config", (route) => (route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.continue()));
+  await page.locator("#title").fill("Offline title");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Not saved: holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  // The answers file is emptied while the save failure owns the status.
+  await writeFile(file, "");
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveText("Not saved: holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#answers .answer")).toHaveCount(1);
+  expect((await booth.config()).title).toBe(before.title);
+});

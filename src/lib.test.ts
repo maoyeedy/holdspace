@@ -35,6 +35,23 @@ test("toEntry keeps the full posted card id and the kiosk-shown question beyond 
   expect(entry).toMatchObject({ card: longId, question: longQuestion });
 });
 
+test("toEntry rejects a non-string card, a non-string question and a non-boolean unsent", () => {
+  const cases: unknown[] = [
+    { card: 5, text: "hi" },
+    { card: true, text: "hi" },
+    { card: "idea", text: "hi", question: 5 },
+    { card: "idea", text: "hi", question: null },
+    { card: "idea", text: "hi", unsent: "yes" },
+    { card: "idea", text: "hi", unsent: null },
+  ];
+  for (const body of cases) expect(typeof toEntry(body, cfg, now)).toBe("string");
+});
+
+test("toEntry stores every non-empty answer, however long the text is", () => {
+  const text = "x".repeat(5000);
+  expect(toEntry({ card: "idea", text }, cfg, now)).toMatchObject({ card: "idea", text });
+});
+
 test("a booth has one to eight cards, each with a unique slug id", () => {
   expect(() => parseConfig('title = "x"')).toThrow("at least one card");
   const many = (n: number) => Array.from({ length: n }, (_, i) => `[[card]]\nid="c${i}"\nname="n"\nquestion="q"`).join("\n");
@@ -42,6 +59,33 @@ test("a booth has one to eight cards, each with a unique slug id", () => {
   expect(() => parseConfig(many(9))).toThrow("at most 8 cards");
   expect(() => parseConfig('[[card]]\nid = "Bad Id"\nname = "a"\nquestion = "q"')).toThrow();
   expect(() => parseConfig('[[card]]\nid="a"\nname="a"\nquestion="q"\n[[card]]\nid="a"\nname="b"\nquestion="q"')).toThrow();
+});
+
+test("parseConfig reports a non-array card list as a validation Error, not a TypeError", () => {
+  const cases = ['card = "nope"', "game = 5", 'card = { id = "a", name = "n", question = "q" }'];
+  for (const source of cases) {
+    let thrown: unknown;
+    try {
+      parseConfig(source);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(TypeError);
+  }
+});
+
+test("parseConfig rejects non-string card fields instead of accepting them", () => {
+  const cases = [
+    '[[card]]\nid = 5\nname = "n"\nquestion = "q"',
+    '[[card]]\nid = "a"\nname = 5\nquestion = "q"',
+    '[[card]]\nid = "a"\nname = "n"\nquestion = 5',
+    '[[card]]\nid = "a"\nname = "n"\nquestion = "q"\ncolor = 5',
+    '[[card]]\nid = "a"\nname = "n"\nquestion = "q"\nhints = "x"',
+    '[[card]]\nid = "a"\nname = "n"\nquestion = "q"\nhints = ["x", 5]',
+    "question = 5",
+  ];
+  for (const source of cases) expect(() => parseConfig(source)).toThrow();
 });
 
 test("older configs still read, and keep writing to the entries file they started", () => {

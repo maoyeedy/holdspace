@@ -13,4 +13,5 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: google-chrome --version
+      - run: ffmpeg -version
       - run: bun run check

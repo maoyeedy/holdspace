@@ -236,6 +236,145 @@ test("[send-failure] a failed save shows an error and keeps the draft", async ({
   expect(await storedEntries(booth)).toEqual([]);
 });
 
+test("[esc-held] ESC while SPACE is held with no words releases the session and the key visuals before going home", async ({ page, booth }) => {
+  await installFakeSpeech(page, { mode: "growing", scripted: false });
+  await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
+  await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveClass(/holding/);
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "listening");
+  await page.keyboard.press("Escape");
+  // The session is released, the holding and mic visuals reset, and the stand goes home.
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
+  await expect(page.locator("body")).not.toHaveClass(/holding/);
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+  expect(await page.evaluate(() => window.__pwRec!.stops)).toBeGreaterThanOrEqual(1);
+  expect(await page.evaluate(() => window.__pwStarts ?? 0)).toBe(1);
+  await page.keyboard.up("Space");
+  // The next ask shows no stale listening key, and a fresh hold works.
+  await page.keyboard.press("2");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await expect(page.locator("body")).not.toHaveClass(/holding/);
+  await expect(page.locator("body")).not.toHaveAttribute("data-mic", "listening");
+  await expect(page.locator(".talk-live")).toBeHidden();
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "listening");
+  await page.keyboard.up("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+});
+
+test("[esc-held-words] ESC clears a held draft and SPACE repeat cannot restore the old hold", async ({ page, booth }) => {
+  await installFakeSpeech(page, { mode: "growing", scripted: false });
+  await page.goto(booth.url);
+  await page.keyboard.press("1");
+  await page.keyboard.down("Space");
+  await page.evaluate(() => window.__pwRec!.speak("draft words"));
+  await expect(page.locator("#live")).toHaveText("draft");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#said")).toHaveText("");
+  await expect(page.locator("body")).not.toHaveClass(/holding/);
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", repeat: true, cancelable: true })));
+  await expect(page.locator("body")).not.toHaveClass(/holding/);
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+  expect(await page.evaluate(() => window.__pwStarts ?? 0)).toBe(1);
+  await page.keyboard.up("Space");
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "listening");
+  expect(await page.evaluate(() => window.__pwStarts ?? 0)).toBe(2);
+  await page.keyboard.up("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+});
+
+test("[esc-pointer] ESC during a pointer hold does not block the next SPACE", async ({ page, booth }) => {
+  await installFakeSpeech(page, { mode: "growing", scripted: false });
+  await page.goto(booth.url);
+  await page.keyboard.press("1");
+  const box = await page.locator("#k-talk").boundingBox();
+  if (!box) throw new Error("#k-talk has no box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.__pwRec!.speak("pointer draft"));
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#said")).toHaveText("");
+  await expect(page.locator("body")).not.toHaveClass(/holding/);
+  await page.mouse.up();
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "listening");
+  expect(await page.evaluate(() => window.__pwStarts ?? 0)).toBe(2);
+  await page.keyboard.up("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+});
+
+test("[send-failure-status] a non-JSON error response shows the HTTP status instead of a parser message", async ({ page, booth }) => {
+  await page.route("**/api/feedback", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
+  await installFakeSpeech(page, { transcript: "this will not save" });
+  await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
+  await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(page.locator("#said")).toHaveText("this will not save");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#error")).toBeVisible();
+  await expect(page.locator("#error")).toContainText("500");
+  // The draft is retained and the kiosk stays on the question.
+  await expect(page.locator("#said")).toHaveText("this will not save");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  expect(await storedEntries(booth)).toEqual([]);
+});
+
+test("[send-retry] an explicit ENTER retries a failed save once and clears the error", async ({ page, booth }) => {
+  let posts = 0;
+  await page.route("**/api/feedback", async (route) => {
+    posts++;
+    if (posts === 1) return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "disk on fire" }) });
+    return route.continue();
+  });
+  await installFakeSpeech(page, { transcript: "retry this answer" });
+  await page.goto(`${booth.url}/?card=worked`);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(page.locator("#said")).toHaveText("retry this answer");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#error")).toBeVisible();
+  expect(posts).toBe(1);
+  expect(await storedEntries(booth)).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#error")).toBeHidden();
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await expect.poll(() => storedEntries(booth)).toEqual([{ ts: expect.any(String), card: "worked", question: "What worked for you?", text: "retry this answer" }]);
+  expect(posts).toBe(2);
+});
+
+test("[send-failure-idle] a failed ENTER keeps the draft without an automatic idle retry", async ({ page, booth }) => {
+  await page.clock.install();
+  let posts = 0;
+  await page.route("**/api/feedback", (route) => {
+    posts++;
+    return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "disk on fire" }) });
+  });
+  await installFakeSpeech(page, { transcript: "keep this draft" });
+  await page.goto(booth.url);
+  await page.keyboard.press("1");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(page.locator("#said")).toHaveText("keep this draft");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#error").first()).toBeVisible();
+  expect(posts).toBe(1);
+  await page.clock.fastForward(61_000);
+  await page.clock.runFor(1000);
+  expect(posts).toBe(1);
+  expect(await storedEntries(booth)).toEqual([]);
+  await expect(page.locator("#said")).toHaveText("keep this draft");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+});
+
 test("[sent-keys] on the sent screen SPACE returns to the same question holding and another key goes home", async ({ page, booth }) => {
   await installFakeSpeech(page, { transcript: "first answer" });
   await page.goto(booth.url);

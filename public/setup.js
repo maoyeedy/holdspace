@@ -5,7 +5,8 @@
 const $ = (id) => document.getElementById(id);
 const PALETTE = ["#4f7d4b", "#d9534a", "#3d6f9e", "#c07a2c", "#7a5aa6", "#2f7f7a"];
 const POLL_MS = 5000;
-let state = await (await fetch("/api/setup")).json();
+/** The loaded setup state; null until boot() succeeds. */
+let state = null;
 /** The cards as edited, including ones not complete enough to save yet. */
 let cards = [];
 /** The answers shown, oldest first, as /api/entries returns them. */
@@ -222,6 +223,16 @@ async function pollAnswers() {
       if (!saveBad) status(pollError, true);
       return;
     }
+    // Entries are only appended, so the already-rendered prefix must be unchanged: a shrunk
+    // file or any edit to it is an error. Keep the last good list and DOM; a later poll with
+    // the original prefix back recovers and prepends only true additions.
+    const prefix = now.slice(0, entries.length);
+    const intact = prefix.length === entries.length && prefix.every((e, i) => JSON.stringify(e) === JSON.stringify(entries[i]));
+    if (!intact) {
+      pollError = "Could not read answers: the answers file changed";
+      if (!saveBad) status(pollError, true);
+      return;
+    }
     if (pollError && !saveBad && $("status").textContent === pollError) status("Saves as you type");
     pollError = "";
     if (now.length === entries.length) return;
@@ -240,12 +251,43 @@ function showName() {
   $("event").textContent = name;
   document.title = `${name} -- holdspace`;
 }
-$("title").addEventListener("input", () => {
-  showName();
-  queueSave();
-});
-show();
-renderAnswers(true);
-await pollAnswers();
-setInterval(pollAnswers, POLL_MS);
-document.addEventListener("visibilitychange", pollAnswers);
+
+/** Loads the initial setup state. Any failure shows the red status and arms no polling. */
+async function boot() {
+  const res = await fetch("/api/setup").catch(() => null);
+  let out = null;
+  if (res) {
+    try {
+      out = await res.json();
+    } catch {
+      out = null; // a non-JSON response is not a setup this page can use
+    }
+  }
+  if (!res) {
+    status("holdspace is not running", true);
+    return false;
+  }
+  if (!res.ok) {
+    const message = out && typeof out === "object" && typeof out.error === "string" ? out.error : "holdspace sent an unreadable response";
+    status(`Could not load setup: ${message}`, true);
+    return false;
+  }
+  if (!out || typeof out !== "object" || !out.cfg || !Array.isArray(out.cfg.cards)) {
+    status("Could not load setup: holdspace sent an unreadable response", true);
+    return false;
+  }
+  state = out;
+  return true;
+}
+
+if (await boot()) {
+  $("title").addEventListener("input", () => {
+    showName();
+    queueSave();
+  });
+  show();
+  renderAnswers(true);
+  await pollAnswers();
+  setInterval(pollAnswers, POLL_MS);
+  document.addEventListener("visibilitychange", pollAnswers);
+}

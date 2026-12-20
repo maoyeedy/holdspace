@@ -20,13 +20,17 @@ export function parseConfig(source) {
   const title = String(raw.title ?? "Feedback");
   /** @type {any[]} */
   let list = raw.card ?? raw.game ?? [];
+  if (!Array.isArray(list)) throw new Error("card list must be an array");
   if (list.length === 0 && raw.question) list = [{ id: "general", name: title, question: raw.question }];
   if (list.length === 0) throw new Error("add at least one card");
   if (list.length > MAX_CARDS) throw new Error(`at most ${MAX_CARDS} cards`);
   /** @type {Card[]} */
   const cards = list.map((c, i) => {
-    if (!c.id || !SLUG.test(c.id)) throw new Error(`card #${i + 1} needs a lowercase slug id`);
-    if (!c.name || !c.question) throw new Error(`card "${c.id}" needs a name and a question`);
+    if (typeof c !== "object" || c === null || Array.isArray(c)) throw new Error(`card #${i + 1} must be an object`);
+    if (typeof c.id !== "string" || !SLUG.test(c.id)) throw new Error(`card #${i + 1} needs a lowercase slug id`);
+    if (typeof c.name !== "string" || c.name === "" || typeof c.question !== "string" || c.question === "") throw new Error(`card "${c.id}" needs a non-empty string name and question`);
+    if (c.color !== undefined && typeof c.color !== "string") throw new Error(`card "${c.id}" color must be a string`);
+    if (c.hints !== undefined && (!Array.isArray(c.hints) || c.hints.some((/** @type {unknown} */ h) => typeof h !== "string"))) throw new Error(`card "${c.id}" hints must be an array of strings`);
     return { id: c.id, name: c.name, question: c.question, color: c.color ?? "#2b3a2c", hints: c.hints ?? [] };
   });
   if (new Set(cards.map((c) => c.id)).size !== cards.length) throw new Error("card ids must be unique");
@@ -49,12 +53,14 @@ export const cardOf = (e) => e.card ?? e.game ?? null;
 /** Validates a posted entry against the config; returns the entry to store or an error message.
  *  @param {unknown} body @param {Config} cfg @param {Date} now @returns {Entry | string} */
 export function toEntry(body, cfg, now) {
-  if (typeof body !== "object" || body === null) return "body must be an object";
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return "body must be an object";
   const b = /** @type {Record<string, unknown>} */ (body);
   const text = typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim() : "";
   if (!text) return "text is empty";
-  if (text.length > 4000) return "text is too long";
-  const cardId = b.card == null ? null : String(b.card);
+  if (b.card != null && typeof b.card !== "string") return "card must be a string or null";
+  if (b.question !== undefined && typeof b.question !== "string") return "question must be a string";
+  if (b.unsent !== undefined && typeof b.unsent !== "boolean") return "unsent must be a boolean";
+  const cardId = typeof b.card === "string" ? b.card : null;
   const card = cardId === null ? null : cfg.cards.find((c) => c.id === cardId);
   // A card the config no longer has is a kiosk that loaded an older config: the visitor's words
   // are kept anyway, with the question that kiosk showed.

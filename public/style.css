@@ -358,12 +358,21 @@ body[data-screen="ask"]:not(.has-text):not(.holding) kbd.space {
 .send {
   justify-self: end;
   opacity: 0;
+  /* visibility keeps the faded-out key out of the accessibility tree; it flips only
+     after the fade-out, so the opacity transition survives */
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s;
+  transition:
+    opacity 0.25s,
+    visibility 0s 0.25s;
 }
 body.has-text:not(.holding) .send {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition:
+    opacity 0.25s,
+    visibility 0s;
 }
 .send kbd {
   background: var(--accent);
