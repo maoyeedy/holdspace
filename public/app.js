@@ -265,6 +265,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "Space") {
       e.preventDefault();
       ask(card);
+      pressed(true);
       if (!e.repeat) talker.hold();
     } else home();
     return;
