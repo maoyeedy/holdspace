@@ -35,8 +35,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/bun": "1.5.0",
-    "@types/node": "26.6.12",
-    "puppeteer-core": "26.1.0"
+    "@types/node": "26.6.12"
   },
   "description": "Walk-up voice feedback stand for playtests and demo days (Google Chrome on-device speech)",
   "engines": {

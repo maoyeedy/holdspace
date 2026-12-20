@@ -3,7 +3,7 @@
 // words stream in, and sends. Same seed, same text, so a rerun only shows layout changes. The clip is
 // also written as answer.webm, answer.mp4 and answer.gif: Telegram plays the MP4 and converts the GIF.
 // Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp, libvpx and x264.
-import puppeteer, { type Page } from "puppeteer-core";
+import type { Page } from "@playwright/test";
 import { launchBrowser } from "./browsers";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,7 +38,7 @@ const sentence = (lo: number, hi: number, end = ".") => cap(words(int(lo, hi))) 
  *  GIF: frames are screenshots with their real timing, joined by ffmpeg. The fake recognizer shows
  *  words as they are "said". A `base` of `answer` writes answer.webp/.webm/.mp4/.gif. */
 async function record(page: Page, base: string) {
-  await page.setViewport({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
   await page.keyboard.press("2"); // the picker is still; the recording starts on the question
@@ -85,7 +85,7 @@ async function record(page: Page, base: string) {
 }
 
 await mkdir(OUT, { recursive: true });
-const browser = await launchBrowser(puppeteer);
+const browser = await launchBrowser();
 for (const n of COUNTS) {
   seed = 7; // each count starts from the same text, so card 1 reads the same in every shot
   const cards = Array.from({ length: n }, (_, i) => ({
@@ -109,7 +109,7 @@ for (const n of COUNTS) {
   const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js"), dir], { env: { ...Bun.env, PORT }, stdout: "ignore" });
   await Bun.sleep(800);
   const page = await browser.newPage();
-  await page.evaluateOnNewDocument(() => {
+  await page.addInitScript(() => {
     // words arrive as interim results while held; stop() makes them final, like Chrome
     window.SpeechRecognition = class {
       declare heard: string[];
@@ -139,12 +139,12 @@ for (const n of COUNTS) {
       }
     };
   });
-  await page.setViewport({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`http://localhost:${PORT}/setup`);
   await page.addStyleTag({ content: "#files { visibility: hidden; }" }); // the temp path names the user
   await Bun.sleep(600);
   await page.screenshot({ path: join(OUT, `setup-${n}.png`) });
-  await page.setViewport({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
   await page.screenshot({ path: join(OUT, `kiosk-${n}.png`) });

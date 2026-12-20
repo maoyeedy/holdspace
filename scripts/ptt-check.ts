@@ -10,7 +10,6 @@
 //   PTT_LEAD=ms: key-down to the first word of each hold (default 300)
 //   PTT_GAP=ms: quiet between the bystander's last word and the first key-down (default 0)
 //   PTT_TRACE=1 prints every recognizer event.
-import puppeteer from "puppeteer-core";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,7 +35,7 @@ const PORT = "8796";
 const dataDir = await mkdtemp(join(tmpdir(), "booth-ptt-"));
 const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js"), dataDir], { env: { ...Bun.env, PORT }, stdout: "ignore" });
 await Bun.sleep(800);
-const browser = await launchBrowser(puppeteer);
+const browser = await launchBrowser();
 const fails: string[] = [];
 const check = (ok: boolean, what: string) => {
   console.log((ok ? "ok   " : "FAIL ") + what);
@@ -45,9 +44,9 @@ const check = (ok: boolean, what: string) => {
 try {
   console.log("model:", await installModel(browser, `http://localhost:${PORT}/selftest.html`));
   const page = await browser.newPage();
-  page.on("pageerror", (e) => console.log("pageerror", e instanceof Error ? e.message : String(e)));
-  await page.evaluateOnNewDocument(
-    (clips: Record<string, string>, NOISE: number) => {
+  page.on("pageerror", (e) => console.log("pageerror", e.message));
+  await page.addInitScript(
+    ({ clips, NOISE }: { clips: Record<string, string>; NOISE: number }) => {
       window.__dbg = []; // the kiosk's recognizer event log (window.__debug), with page-clock times
       window.__debug = (m: string) => window.__dbg!.push([Math.round(performance.now()), m]);
       window.__micTrack = async () => {
@@ -85,11 +84,10 @@ try {
         return buf.duration * 1000;
       };
     },
-    b64,
-    Number(Bun.env.PTT_NOISE ?? 0.02),
+    { clips: b64, NOISE: Number(Bun.env.PTT_NOISE ?? 0.02) },
   );
   await page.goto(`http://localhost:${PORT}/?card=1`);
-  await page.waitForFunction(() => !document.getElementById("ask")!.hidden, { timeout: 15000 });
+  await page.waitForFunction(() => !document.getElementById("ask")!.hidden, undefined, { timeout: 15000 });
   const bar = () => page.evaluate(() => (document.getElementById("said")!.textContent + " " + document.getElementById("live")!.textContent).trim());
   const error = () =>
     page.evaluate(() => {

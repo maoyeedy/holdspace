@@ -27,6 +27,7 @@ What Google Chrome the stand needs, and what is known about its on-device recogn
 - `start(track)` needs a live audio `MediaStreamTrack` (else `InvalidStateError`); the stand uses it only for `ptt-check`.
 - Reported in 583003030: on-device sends interim results even with `interimResults: false`, and one alternative regardless of `maxAlternatives`.
 - The spec lets Chrome fail a session (`service-not-allowed`) when pages compete for the recognizer.
+- Playwright 1.66.1 adds `--no-sandbox` and disables the component updater by default. On Windows 11 with Chrome 159, the sandbox flag made the stand's recorded sample produce no recognition results; filtering it restored the full audio/result sequence and a 100% score on 2026-12-20. The standalone launcher also filters `--disable-component-update` and `--disable-updater-scheduler`, which the previous Puppeteer launcher did not pass, so `install()` can use the component updater. Playwright's performance-class optimization stays enabled.
 - Findings from the stand's own testing (session per hold, end on silence, decode delay) are in `docs/history.md`.
 
 ## Open questions
