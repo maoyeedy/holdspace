@@ -66,3 +66,9 @@ The setup specs reproduced a data-safety bug with two identical new cards: the s
 - A failed ENTER followed by an idle minute reproduced a second POST. Failed saves now disarm idle saves until a fresh draft or explicit ENTER; a successful retry clears its old error. ESC during a pointer hold also left SPACE blocked, so pointer release now rearms the key.
 - A raw-socket repro split a UTF-8 code point across request chunks and stored replacement characters. Request bodies now decode after all bytes arrive. Interior blank JSONL lines fail with their path and line instead of being skipped, and config PUTs write only the card contract fields.
 - Browser fixtures now launch the published server under Node. Standalone Chrome tools use dynamic ports and readiness probes instead of fixed ports and sleeps, and uncaught page errors fail them. Every product fix above had a regression that failed on the old code first.
+
+## 2026-12-20: Submission limits and CSV formula mitigation
+
+- JSON mutation bodies now have a 1048576-byte limit. Declared and chunked bodies are drained with at most that many bytes retained before a 413; an early-close implementation reset the client, so the final reader does not destroy the socket. Existing JSONL history remains uncapped.
+- New normalized answers over 16000 Unicode code points get a 400 and are not appended. The limit is four times the former 4000-code-unit cap and preserves the 5000-character compatibility case. Card ids, questions and stored answers are never truncated.
+- CSV export prefixes formula-like cells, including leading-whitespace, control and full-width variants, with a tab inside the quotes. Raw JSONL stays unchanged. Source and limitation: https://wstg.owasp.org/latest/11-Injection/12-CSV_Injection/. Spreadsheet application behavior was not verified; tests pin the exported bytes and raw-data preservation.

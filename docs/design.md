@@ -36,6 +36,7 @@ Inspirations, walk-up voice booths:
 - Autosave: one quiet status line in a fixed place ("Saving...", "Saved"); a failure is red and stays until fixed: https://design.gitlab.com/patterns/saving-and-feedback/ -- https://statecraftux.com/patterns/autosave
 - Live answers: new ones are prepended, never a rebuilt list, so the reader's place and the editors stay put; polling skips a hidden tab: https://shibro.dev/shibroui/demos/live-orders/
 - Buttons start with a verb and name the thing ("Add card", "Download CSV"); "Open all" opens the booth with every card and pairs with each card's "Open": https://www.nngroup.com/articles/ui-copy/
+- CSV export keeps raw JSONL unchanged and puts a tab inside quoted formula-like cells for spreadsheet viewing. OWASP documents this as observed Excel-resistant behavior, not a universal guarantee across programs or save/re-open workflows: https://wstg.owasp.org/latest/11-Injection/12-CSV_Injection/
 
 ## Command line (operator)
 

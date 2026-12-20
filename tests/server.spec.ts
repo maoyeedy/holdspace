@@ -171,6 +171,60 @@ test("[server] UTF-8 JSON bodies survive a chunk split inside a code point", asy
   expect(entries[0]?.text).toBe(text);
 });
 
+test("[server] declared JSON bodies over 1048576 bytes get 413 without writing", async ({ booth }) => {
+  const cfg = await booth.config();
+  const cases = [
+    { path: "/api/feedback", method: "POST", body: JSON.stringify({ card: "worked", question: "q", text: "x".repeat(1048576) }) },
+    { path: "/api/config", method: "PUT", body: JSON.stringify({ title: "x".repeat(1048576), cards: cfg.cards }) },
+  ] as const;
+  for (const c of cases) {
+    const res = await fetch(`${booth.url}${c.path}`, {
+      method: c.method,
+      headers: { "content-type": "application/json" },
+      body: c.body,
+    });
+    expect(res.status, c.path).toBe(413);
+    expect(((await res.json()) as { error: string }).error).toContain("1048576");
+  }
+  expect(await storedEntries(booth)).toEqual([]);
+  expect(await booth.config()).toEqual(cfg);
+});
+
+test("[server] a chunked JSON body over 1048576 bytes gets 413 without appending", async ({ booth }) => {
+  const body = Buffer.from(JSON.stringify({ card: "worked", question: "q", text: "x".repeat(1048576) }));
+  expect(body.length).toBeGreaterThan(1048576);
+  const port = Number(new URL(booth.url).port);
+  const head = Buffer.from(`POST /api/feedback HTTP/1.1\r\nHost: localhost:${port}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n`);
+  const res = await rawRequest(port, [head, Buffer.from(`${body.length.toString(16)}\r\n`), body, Buffer.from("\r\n0\r\n\r\n")]);
+  expect(res.status).toBe(413);
+  expect(res.body).toContain("1048576");
+  expect(await storedEntries(booth)).toEqual([]);
+});
+
+test("[server] a JSON body at exactly 1048576 bytes is accepted", async ({ booth }) => {
+  const base = JSON.stringify({ card: "worked", question: "q", text: "ok" });
+  const body = base + " ".repeat(1048576 - Buffer.byteLength(base));
+  expect(Buffer.byteLength(body)).toBe(1048576);
+  const res = await fetch(`${booth.url}/api/feedback`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+  expect(res.status).toBe(200);
+  expect(await storedEntries(booth)).toHaveLength(1);
+});
+
+test("[server] new answers stop at 16000 Unicode code points without truncation", async ({ booth }) => {
+  const accepted = await booth.postFeedback({ card: "worked", question: "q", text: "x".repeat(16000) });
+  expect(accepted.status).toBe(200);
+  const rejected = await booth.postFeedback({ card: "worked", question: "q", text: "x".repeat(16001) });
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toEqual({ error: "text exceeds the 16000-character limit" });
+  const entries = await storedEntries(booth);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]?.text).toBe("x".repeat(16000));
+});
+
 test("[server] an invalid PORT stops the start with one actionable line and no stack trace", async () => {
   for (const port of ["abc", "0", "65536", "12.5", "-1", ""]) {
     const dir = await mkdtemp(join(tmpdir(), "holdspace-port-"));
