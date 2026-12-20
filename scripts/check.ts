@@ -19,6 +19,7 @@ async function main(): Promise<number> {
     ["bun", "run", "lint"],
     ["bun", "run", "fmt:check"],
     ["bun", "run", "test"],
+    ["bun", "run", "e2e"],
   ]) {
     const code = await run(args);
     if (code !== 0) return code;

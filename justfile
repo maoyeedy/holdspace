@@ -16,11 +16,11 @@ run *booth:
 test:
     bun test src
 
-# Type-check, lint, format-check and test every project
+# Type-check, lint, format-check, and run unit and browser tests
 check:
     bun run check
 
-# Kiosk flow with a fake recognizer in the installed Google Chrome
+# Deterministic kiosk, setup and speech specs in the installed Google Chrome
 e2e:
     bun scripts/e2e.ts
 

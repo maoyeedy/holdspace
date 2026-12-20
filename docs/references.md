@@ -39,4 +39,5 @@ Sources behind the speech code; UX sources are in `docs/design.md`, Chrome versi
 
 - Node server (`node:http`): https://nodejs.org/api/http.html -- TOML: https://github.com/squirrelchat/smol-toml -- `bun test` (dev only): https://bun.sh/docs/cli/test
 - Bun development gates: check https://bun.com/docs/runtime/check -- lint https://bun.com/docs/lint -- format https://bun.com/docs/format -- frozen installs https://bun.com/docs/pm/cli/install
+- Playwright browser tests: fixtures https://playwright.dev/docs/test-fixtures -- browser API fakes https://playwright.dev/docs/mock-browser-apis -- clock https://playwright.dev/docs/clock -- Puppeteer migration https://playwright.dev/docs/puppeteer -- CI https://playwright.dev/docs/ci
 - Minimum Chrome 142: on-device `available()`/`install()`/`processLocally` (MDN BCD says 139, disputed in https://github.com/mdn/browser-compat-data/pull/27901) and `phrases` (https://developer.chrome.com/release-notes/142).

@@ -46,3 +46,9 @@ Each new card takes the next color of a fixed palette, which already reads well.
 The dev scripts are strict TypeScript under `scripts/tsconfig.json`; `src` and `public` remain checked JavaScript for the published Node bin and no-build browser contract. `bun run check` (also `just check`) installs locked dev dependencies when `node_modules` is absent, then typechecks all three projects, lints with zero warnings, checks formatting and runs tests. CI runs it on every push and pull request; `.githooks` provides optional local staged and pre-push checks.
 
 `public/tsconfig.json` keeps `strict: false` deliberately: strict browser annotation requires null-guard and API-shape decisions, not a compiler swap. Bun lint covers JavaScript and TypeScript only; other text formats get format checks. `scripts/clips.ps1` stays PowerShell for Windows SAPI. Strict checking also exposed an undefined `which` in the e2e click screenshot path; it now uses the existing `mode` value, preserving the intended `holding-click.png` name.
+
+## 2026-12-20: Playwright browser gate
+
+The deterministic browser modes moved from a monolithic Puppeteer script to Playwright Test, while the real-model and screenshot tools use the Playwright library through the same installed stable Chrome channel. Playwright Test supplies isolated fixtures, web-first assertions and failure traces; each spec starts a fresh temp event on a dynamic port instead of sharing fixed ports and sleeping for startup. Browser exceptions now fail the suite, and `just check` runs both the Bun unit tests and the browser specs. CI uses the GitHub runner's installed Google Chrome rather than downloading another browser.
+
+The first self-test spec reproduced `cfg.games.flatMap` throwing before the sample and voice handlers were installed. It now reads `cfg.cards`; the real `speech-check` subsequently recognized the sample with 100% of words. This is why browser exceptions are failures rather than log lines.
