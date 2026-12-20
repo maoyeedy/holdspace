@@ -24,7 +24,7 @@ const talker =
   status === "available" &&
   createTalker({
     lang: cfg.lang,
-    hints: cfg.games.flatMap((g) => g.hints),
+    hints: cfg.cards.flatMap((c) => c.hints),
     debug: (m) => log("ev " + m),
     onText(said, live) {
       $("said").textContent = said;
