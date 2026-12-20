@@ -360,8 +360,11 @@ test("[send-failure-idle] a failed ENTER keeps the draft without an automatic id
   });
   await installFakeSpeech(page, { transcript: "keep this draft" });
   await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "listening");
   await page.keyboard.up("Space");
   await expect(page.locator("#said")).toHaveText("keep this draft");
   await page.keyboard.press("Enter");
