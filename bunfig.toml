@@ -12,4 +12,4 @@ maxWarnings = 0
 printWidth = 200
 endOfLine = "lf"
 sortImports = false
-ignorePatterns = ["node_modules/", "shots/", "scripts/clips/", "bun.lock"]
+ignorePatterns = ["node_modules/", "shots/", "scripts/clips/", "test-results/", "playwright-report/", "bun.lock"]
