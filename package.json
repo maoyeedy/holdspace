@@ -22,10 +22,10 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "typecheck": "bun check --no-script -i && bun check --no-script -i -p public && bun check --no-script -i -p scripts",
+    "typecheck": "bun check --no-script -i && bun check --no-script -i -p public && bun check --no-script -i -p scripts && bun check --no-script -i -p tests",
     "lint": "bun lint --no-script",
     "fmt:check": "bun fmt --no-script --check",
-    "test": "bun test .",
+    "test": "bun test src",
     "check": "bun scripts/check.ts",
     "e2e": "bun scripts/e2e.ts",
     "speech-check": "bun scripts/speech-check.ts",

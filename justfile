@@ -12,9 +12,9 @@ default:
 run *booth:
     node src/server.js "$@"
 
-# Unit tests discovered from the repo root
+# Unit tests discovered from src; browser specs run through e2e
 test:
-    bun test .
+    bun test src
 
 # Type-check, lint, format-check and test every project
 check:
