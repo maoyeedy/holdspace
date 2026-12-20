@@ -10,10 +10,10 @@
 //   PTT_LEAD=ms: key-down to the first word of each hold (default 300)
 //   PTT_GAP=ms: quiet between the bystander's last word and the first key-down (default 0)
 //   PTT_TRACE=1 prints every recognizer event.
-import { mkdtemp, readFile, readdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { installModel, launchBrowser } from "./browsers";
+import { startBooth } from "./booth";
 
 const CLIPS = {
   a: "the jumping level was too hard for me",
@@ -31,20 +31,22 @@ const words = (s: string) =>
     .replace(/[^a-z' ]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
-const PORT = "8796";
-const dataDir = await mkdtemp(join(tmpdir(), "booth-ptt-"));
-const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js"), dataDir], { env: { ...Bun.env, PORT }, stdout: "ignore" });
-await Bun.sleep(800);
+const booth = await startBooth();
+const dataDir = booth.dir;
 const browser = await launchBrowser();
 const fails: string[] = [];
+const pageErrors: string[] = [];
 const check = (ok: boolean, what: string) => {
   console.log((ok ? "ok   " : "FAIL ") + what);
   if (!ok) fails.push(what);
 };
 try {
-  console.log("model:", await installModel(browser, `http://localhost:${PORT}/selftest.html`));
+  console.log("model:", await installModel(browser, `${booth.url}/selftest.html`));
   const page = await browser.newPage();
-  page.on("pageerror", (e) => console.log("pageerror", e.message));
+  page.on("pageerror", (e) => {
+    console.log("pageerror", e.message);
+    pageErrors.push(e.message);
+  });
   await page.addInitScript(
     ({ clips, NOISE }: { clips: Record<string, string>; NOISE: number }) => {
       window.__dbg = []; // the kiosk's recognizer event log (window.__debug), with page-clock times
@@ -86,7 +88,7 @@ try {
     },
     { clips: b64, NOISE: Number(Bun.env.PTT_NOISE ?? 0.02) },
   );
-  await page.goto(`http://localhost:${PORT}/?card=1`);
+  await page.goto(`${booth.url}/?card=1`);
   await page.waitForFunction(() => !document.getElementById("ask")!.hidden, undefined, { timeout: 15000 });
   const bar = () => page.evaluate(() => (document.getElementById("said")!.textContent + " " + document.getElementById("live")!.textContent).trim());
   const error = () =>
@@ -151,9 +153,13 @@ try {
   }
   check(said.filter((w) => w === "jumping").length === 1, "first hold not repeated");
   check(!["purple", "elephants", "dancing", "roof"].some((w) => said.includes(w)), "talk before any hold left out");
+  if (pageErrors.length) {
+    console.log(`FAIL ${pageErrors.length} uncaught page error(s)`);
+    fails.push(`${pageErrors.length} uncaught page error(s)`);
+  }
 } finally {
   await browser.close();
-  server.kill();
+  await booth.close();
 }
 console.log(fails.length ? `${fails.length} failed` : "all ok");
 process.exit(fails.length ? 1 : 0);

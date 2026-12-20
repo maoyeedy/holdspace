@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Route } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const SETUP = "/setup";
@@ -237,4 +239,130 @@ test("[setup] the API rejects 9 cards and leaves the config unchanged", async ({
   expect(typeof body.error).toBe("string");
   expect(await booth.config()).toEqual(before);
   expect(await readFile(configPath, "utf8")).toBe(beforeText);
+});
+
+test("[setup] saves are serialized: an edit during a save waits, the latest edit wins and the server id reaches the new card", async ({ page, booth }) => {
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(3);
+  await page.clock.pauseAt(Date.now() + 100);
+  let hits = 0;
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((ok) => (releaseFirst = ok));
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    hits++;
+    if (hits === 1) await firstGate; // hold the first save's request before it reaches the server
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "+ Add card", exact: true }).click();
+  const card = page.locator(".s-card").nth(3);
+  await card.getByLabel("Card name", { exact: true }).fill("Music");
+  await card.getByLabel("Question", { exact: true }).fill("How did the music feel?");
+  await page.locator("#title").fill("First title");
+  await page.clock.runFor(500);
+  await expect.poll(() => hits).toBe(1); // the first save is in flight, held at the gate
+  await page.locator("#title").fill("Second title");
+  await page.clock.runFor(500);
+  await delay(500); // let any overlapping request reach the route
+  expect(hits).toBe(1); // the newer edit waits: no second save starts while one is in flight
+  releaseFirst();
+  // The first response arrives while the newer edit is unsaved: its id still reaches the card,
+  // but the stale response cannot claim Saved or replace the newer state.
+  await expect(card.locator(".solo")).toHaveAttribute("href", "/?card=music");
+  await expect(page.locator("#status")).toHaveText("Saving...");
+  await expect(page.locator("#status")).not.toHaveClass(/bad/);
+  await page.clock.runFor(500); // the waiting save goes out with the card's new id
+  await expect(page.locator("#status")).toHaveText("Saved");
+  const cfg = await booth.config();
+  expect(cfg.title).toBe("Second title");
+  const music = cfg.cards.filter((c) => c.name === "Music");
+  expect(music).toHaveLength(1);
+  expect(music[0].id).toBe("music");
+  await expect(card.locator(".solo")).toHaveAttribute("href", `/?card=${music[0].id}`);
+});
+
+test("[setup] a non-JSON save response shows a red Not saved instead of an unhandled rejection", async ({ page, booth }) => {
+  const before = await booth.config();
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(3);
+  await page.clock.pauseAt(Date.now() + 100);
+  await page.route("**/api/config", (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 200, contentType: "text/html", body: "<html>not json</html>" }) : route.continue()));
+  await page.locator("#title").fill("Broken title");
+  await expect(page.locator("#status")).toHaveText("Saving...");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#status")).toContainText("Not saved");
+  expect((await booth.config()).title).toBe(before.title);
+});
+
+test("[setup] a response before the next debounce cannot claim Saved for a newer edit", async ({ page, booth }) => {
+  const setup = (await (await fetch(`${booth.url}/api/setup`)).json()) as BoothSetupResponse;
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(3);
+  let hits = 0;
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((ok) => (releaseFirst = ok));
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    hits++;
+    if (hits === 1) {
+      await firstGate;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...setup, cfg: { ...setup.cfg, title: "First title" } }),
+      });
+    }
+    return route.continue();
+  });
+  await page.locator("#title").fill("First title");
+  await expect.poll(() => hits).toBe(1);
+  await page.locator("#title").fill("Second title");
+  const responded = page.waitForResponse((res) => res.request().method() === "PUT" && new URL(res.url()).pathname === "/api/config");
+  releaseFirst();
+  await (await responded).finished();
+  await delay(50);
+  const afterFirst = await page.locator("#status").textContent();
+  await expect(page.locator("#status")).toHaveText("Saved");
+  expect(afterFirst).toBe("Saving...");
+  expect((await booth.config()).title).toBe("Second title");
+});
+
+test("[setup] an HTTP save error keeps the server's actionable message", async ({ page, booth }) => {
+  await page.route("**/api/config", (route) =>
+    route.request().method() === "PUT" ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "at most 8 cards" }) }) : route.continue(),
+  );
+  await page.goto(`${booth.url}${SETUP}`);
+  await page.locator("#title").fill("Too many cards");
+  await expect(page.locator("#status")).toHaveText("Not saved: at most 8 cards");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+});
+
+test("[setup] an unreadable initial /api/setup shows the red status and arms no polling", async ({ page, booth }) => {
+  await page.clock.install();
+  let entriesHits = 0;
+  await page.route("**/api/entries", (route) => {
+    entriesHits++;
+    return route.continue();
+  });
+  const modes: [string, (route: Route) => unknown][] = [
+    ["a network failure", (route) => route.abort()],
+    ["an HTTP error", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) })],
+    ["malformed JSON", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>not json</html>" })],
+    ["an invalid response shape", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) })],
+  ];
+  for (const [name, respond] of modes) {
+    await page.unroute("**/api/setup");
+    await page.route("**/api/setup", respond);
+    await page.goto(`${booth.url}${SETUP}`);
+    // The red status shows instead of a blank page or an uncaught rejection (the page fixture
+    // fails the test on any uncaught browser error).
+    await expect(page.locator("#status"), name).toHaveClass(/bad/);
+    await expect(page.locator("#status"), name).not.toHaveText("Saves as you type");
+    // Past one 5 s poll interval: no entries poll was armed.
+    await page.clock.runFor(8000);
+    expect(entriesHits, name).toBe(0);
+  }
 });

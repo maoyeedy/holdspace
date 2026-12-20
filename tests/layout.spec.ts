@@ -22,6 +22,34 @@ async function cardsFit(page: Page): Promise<boolean> {
   });
 }
 
+/** The whole unbroken name is inside its card: nothing clipped by the track, no spill. */
+async function unbrokenFits(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const cards = [...document.querySelectorAll<HTMLElement>(".card")];
+    return (
+      cards.length === 8 &&
+      cards.every((card) => {
+        const rect = card.getBoundingClientRect();
+        const track = card.querySelector<HTMLElement>(":scope > span")!;
+        const name = track.firstElementChild as HTMLElement;
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        const rects = [...range.getClientRects()];
+        return (
+          rect.left >= 0 &&
+          rect.top >= 0 &&
+          rect.right <= innerWidth &&
+          rect.bottom <= innerHeight &&
+          name.offsetHeight <= track.clientHeight &&
+          name.scrollWidth <= track.clientWidth &&
+          rects.length > 0 &&
+          rects.every((r) => r.left >= rect.left - 1 && r.right <= rect.right + 1 && r.top >= rect.top - 1 && r.bottom <= rect.bottom + 1)
+        );
+      })
+    );
+  });
+}
+
 async function questionFits(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     const question = document.getElementById("question")!.getBoundingClientRect();
@@ -87,6 +115,30 @@ test("[crowded] eight long names and a long question fit every common screen and
   }
 });
 
+test("[unbroken] unbroken card names fit every common screen", async ({ page, booth }) => {
+  for (const length of [400, 4000]) {
+    const cfg = await booth.config();
+    const name = "x".repeat(length);
+    const res = await booth.putConfig({
+      title: cfg.title,
+      cards: Array.from({ length: 8 }, (_, i) => ({ id: `card-${i + 1}`, name, question: "Question?", color: "#557a4a", hints: [] })),
+    });
+    expect(res.ok).toBe(true);
+    await installFakeSpeech(page, { scripted: false });
+    await page.goto(booth.url);
+    await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
+    for (const [width, height] of [
+      [1920, 1080],
+      [1366, 768],
+      [1280, 720],
+      [1024, 768],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => unbrokenFits(page)).toBe(true);
+    }
+  }
+});
+
 test("[card-layout] two, three, four and eight cards keep their grid and digit keys on screen", async ({ page, booth }) => {
   const cfg = await booth.config();
   await installFakeSpeech(page, { scripted: false });
@@ -126,6 +178,28 @@ test("[kiosk-semantics] the kiosk has no text box and exposes its keys and live 
   await expect(page.getByRole("button", { name: "Hold to talk" })).toHaveAttribute("tabindex", "-1");
   await expect(page.locator(".keys button")).toHaveCount(3);
   expect(await page.locator(".keys button").evaluateAll((buttons) => buttons.every((button) => button.getAttribute("tabindex") === "-1"))).toBe(true);
+});
+
+test("[a11y-error] the kiosk error is exposed through a live region", async ({ page, booth }) => {
+  await installFakeSpeech(page, { scripted: false });
+  await page.goto(`${booth.url}/?card=1`);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await expect(page.locator("#error")).toHaveAttribute("role", "alert");
+});
+
+test("[a11y-send] the invisible send key stays out of the accessibility tree until there are words", async ({ page, booth }) => {
+  await installFakeSpeech(page, { transcript: "words to send" });
+  await page.goto(`${booth.url}/?card=1`);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  // No words yet: the faded-out send key is not in the accessibility tree.
+  expect(await page.getByRole("button", { name: /send/ }).count()).toBe(0);
+  // Its fade transition survives: only the accessibility exposure changes.
+  expect(await page.locator("#k-send").evaluate((el) => getComputedStyle(el).transitionProperty)).toContain("opacity");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(page.locator("#said")).toHaveText("words to send");
+  // Once there are words, the send key is exposed again.
+  await expect(page.getByRole("button", { name: /send/ })).toBeVisible();
 });
 
 test("[reduced-motion] reduced motion removes the kiosk animations", async ({ page, booth }) => {

@@ -75,7 +75,17 @@ export function createTalker({ lang, hints = [], onText, onState, debug = null, 
       emit();
     };
     r.onerror = (e) => {
-      if (r === rec && e.error !== "no-speech" && e.error !== "aborted") onState("error", e.error);
+      if (r !== rec) return; // cleared
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      // A fatal error kills the session: keep the words heard so far, release anyone
+      // waiting for them and leave the error visible. The end event Chrome sends right
+      // after is ignored (r !== rec), so no replacement session starts while held.
+      rec = null;
+      committed = join(committed, heard);
+      heard = "";
+      emit();
+      settle();
+      onState("error", e.error);
     };
     r.onend = () => {
       if (r !== rec) return; // cleared
@@ -109,8 +119,14 @@ export function createTalker({ lang, hints = [], onText, onState, debug = null, 
     release() {
       if (!holding) return;
       holding = false;
+      if (!rec) {
+        // No session is left to finish (a fatal error or a start() that threw): the
+        // error stays visible and no waiter is left hanging.
+        settle();
+        return;
+      }
       onState("finishing");
-      rec?.stop(); // onend commits the last words
+      rec.stop(); // onend commits the last words
     },
     clear() {
       holding = false;

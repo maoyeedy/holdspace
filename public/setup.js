@@ -5,12 +5,20 @@
 const $ = (id) => document.getElementById(id);
 const PALETTE = ["#4f7d4b", "#d9534a", "#3d6f9e", "#c07a2c", "#7a5aa6", "#2f7f7a"];
 const POLL_MS = 5000;
-let state = await (await fetch("/api/setup")).json();
+/** The loaded setup state; null until boot() succeeds. */
+let state = null;
 /** The cards as edited, including ones not complete enough to save yet. */
 let cards = [];
 /** The answers shown, oldest first, as /api/entries returns them. */
 let entries = [];
 let saveTimer = 0;
+let saving = false;
+/** A newer edit arrived while a save was in flight; save again once it settles. */
+let saveAgain = false;
+/** A red "Not saved" is showing and its edit is still unsaved. */
+let saveBad = false;
+let polling = false;
+let pollError = "";
 
 function status(text, bad = false) {
   $("status").textContent = text;
@@ -78,30 +86,63 @@ function renderCards() {
 }
 
 function queueSave() {
+  if (saving) saveAgain = true; // the edit is already newer, even before its debounce fires
   status("Saving...");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 500);
 }
 
+/** Shows a red save failure; the edit stays unsaved until the next save succeeds. */
+function failSave(text) {
+  saveBad = true;
+  status(text, true);
+}
+
 async function save() {
+  if (saving) {
+    saveAgain = true; // a newer edit is waiting; save again when this one settles
+    return;
+  }
+  saving = true;
   const completeCards = cards.filter(complete);
   const body = { title: $("title").value, cards: completeCards };
-  if (!body.cards.length) return status("Not saved: the booth needs a card with a name and a question", true);
-  const res = await fetch("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-  if (!res) return status("Not saved: holdspace is not running", true);
-  const out = await res.json();
-  if (!res.ok) return status(`Not saved: ${out.error}`, true);
-  state = out;
-  // The server preserves complete-card order, so identical names still get their own ids.
-  let gotId = false;
-  for (const [i, g] of completeCards.entries()) {
-    if (g.id) continue;
-    g.id = state.cfg.cards[i]?.id ?? "";
-    gotId ||= Boolean(g.id);
+  try {
+    if (!body.cards.length) return failSave("Not saved: the booth needs a card with a name and a question");
+    const res = await fetch("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    if (!res) return failSave("Not saved: holdspace is not running");
+    let out = null;
+    try {
+      out = await res.json();
+    } catch {
+      out = null; // a non-JSON response is not a config this page can apply
+    }
+    if (!res.ok) {
+      const message = out && typeof out === "object" && typeof out.error === "string" ? out.error : "holdspace sent an unreadable response";
+      return failSave(`Not saved: ${message}`);
+    }
+    if (!out || typeof out !== "object" || !out.cfg || !Array.isArray(out.cfg.cards)) return failSave("Not saved: holdspace sent an unreadable response");
+    // The server preserves complete-card order, so identical names still get their own ids.
+    // The ids go to the cards this save captured, even when a newer edit is waiting.
+    let gotId = false;
+    for (const [i, g] of completeCards.entries()) {
+      if (g.id) continue;
+      g.id = out.cfg.cards[i]?.id ?? "";
+      gotId ||= Boolean(g.id);
+    }
+    if (gotId) for (const [i, el] of [...$("cards").querySelectorAll(".s-card")].entries()) updateSolo(el, cards[i]);
+    if (saveAgain) return; // stale: a newer edit is unsaved, so no state and no "Saved" from this response
+    state = out;
+    saveBad = false;
+    updateAnswerCards(); // card names may have changed; refresh the labels, never rebuild the list
+    status("Saved");
+  } finally {
+    saving = false;
+    if (saveAgain) {
+      saveAgain = false;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 500);
+    }
   }
-  if (gotId) for (const [i, el] of [...$("cards").querySelectorAll(".s-card")].entries()) updateSolo(el, cards[i]);
-  renderAnswers(true); // card names may have changed
-  status("Saved");
 }
 
 /** Shows a card's own-window link once it has an id, without touching its fields. */
@@ -119,15 +160,21 @@ const when = (ts) => {
   return today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
+/** Fills an answer element's card label from the entry and the current config. */
+function labelAnswer(li, e) {
+  const id = e.card ?? e.game ?? null;
+  const card = state.cfg.cards.find((c) => c.id === id);
+  li.style.setProperty("--c", card?.color ?? "var(--soft)");
+  const label = li.querySelector(".a-card");
+  label.textContent = card?.name ?? id ?? "-";
+  label.title = e.question ?? "";
+}
+
 function answerEl(e, fresh) {
   const li = /** @type {HTMLElement} */ ($("answer-tpl").content.firstElementChild.cloneNode(true));
   /** @type {(sel: string) => any} */
   const q = (sel) => li.querySelector(sel);
-  const id = e.card ?? e.game ?? null;
-  const card = state.cfg.cards.find((c) => c.id === id);
-  li.style.setProperty("--c", card?.color ?? "var(--soft)");
-  q(".a-card").textContent = card?.name ?? id ?? "-";
-  q(".a-card").title = e.question ?? "";
+  labelAnswer(li, e);
   q("time").textContent = when(e.ts);
   q("time").dateTime = e.ts;
   q(".a-unsent").hidden = !e.unsent;
@@ -135,6 +182,15 @@ function answerEl(e, fresh) {
   li.classList.toggle("unsent", Boolean(e.unsent));
   li.classList.toggle("fresh", fresh);
   return li;
+}
+
+/** Refreshes the card labels of the answers on the page after a save, without rebuilding the list. */
+function updateAnswerCards() {
+  const els = $("answers").querySelectorAll(".answer");
+  for (let i = 0; i < els.length; i++) {
+    const e = entries[entries.length - 1 - i]; // the list shows newest first
+    if (e) labelAnswer(els[i], e);
+  }
 }
 
 function renderAnswers(all, added = []) {
@@ -146,18 +202,47 @@ function renderAnswers(all, added = []) {
 }
 
 async function pollAnswers() {
-  if (document.hidden) return;
-  const now = await fetch("/api/entries").then(
-    (r) => r.json(),
-    () => null,
-  );
-  if (!now) return status("holdspace is not running", true);
-  if ($("status").classList.contains("bad") && $("status").textContent === "holdspace is not running") status("Saves as you type");
-  if (now.length === entries.length) return;
-  const grew = now.length > entries.length && entries.length > 0;
-  const added = now.slice(entries.length);
-  entries = now;
-  renderAnswers(!grew, added);
+  if (document.hidden || polling) return;
+  polling = true;
+  try {
+    const res = await fetch("/api/entries").catch(() => null);
+    if (!res) {
+      pollError = "holdspace is not running";
+      if (!saveBad) status(pollError, true);
+      return;
+    }
+    let now = null;
+    try {
+      now = await res.json();
+    } catch {
+      now = null; // malformed JSON: keep the last good answers
+    }
+    if (!res.ok || !Array.isArray(now)) {
+      const detail = !res.ok && now && typeof now === "object" && typeof now.error === "string" ? now.error : "holdspace sent an unreadable response";
+      pollError = `Could not read answers: ${detail}`;
+      if (!saveBad) status(pollError, true);
+      return;
+    }
+    // Entries are only appended, so the already-rendered prefix must be unchanged: a shrunk
+    // file or any edit to it is an error. Keep the last good list and DOM; a later poll with
+    // the original prefix back recovers and prepends only true additions.
+    const prefix = now.slice(0, entries.length);
+    const intact = prefix.length === entries.length && prefix.every((e, i) => JSON.stringify(e) === JSON.stringify(entries[i]));
+    if (!intact) {
+      pollError = "Could not read answers: the answers file changed";
+      if (!saveBad) status(pollError, true);
+      return;
+    }
+    if (pollError && !saveBad && $("status").textContent === pollError) status("Saves as you type");
+    pollError = "";
+    if (now.length === entries.length) return;
+    const grew = now.length > entries.length && entries.length > 0;
+    const added = now.slice(entries.length);
+    entries = now;
+    renderAnswers(!grew, added);
+  } finally {
+    polling = false;
+  }
 }
 
 // The header names the event by its title, as the booth does; the folder name is only for paths.
@@ -166,12 +251,43 @@ function showName() {
   $("event").textContent = name;
   document.title = `${name} -- holdspace`;
 }
-$("title").addEventListener("input", () => {
-  showName();
-  queueSave();
-});
-show();
-renderAnswers(true);
-await pollAnswers();
-setInterval(pollAnswers, POLL_MS);
-document.addEventListener("visibilitychange", pollAnswers);
+
+/** Loads the initial setup state. Any failure shows the red status and arms no polling. */
+async function boot() {
+  const res = await fetch("/api/setup").catch(() => null);
+  let out = null;
+  if (res) {
+    try {
+      out = await res.json();
+    } catch {
+      out = null; // a non-JSON response is not a setup this page can use
+    }
+  }
+  if (!res) {
+    status("holdspace is not running", true);
+    return false;
+  }
+  if (!res.ok) {
+    const message = out && typeof out === "object" && typeof out.error === "string" ? out.error : "holdspace sent an unreadable response";
+    status(`Could not load setup: ${message}`, true);
+    return false;
+  }
+  if (!out || typeof out !== "object" || !out.cfg || !Array.isArray(out.cfg.cards)) {
+    status("Could not load setup: holdspace sent an unreadable response", true);
+    return false;
+  }
+  state = out;
+  return true;
+}
+
+if (await boot()) {
+  $("title").addEventListener("input", () => {
+    showName();
+    queueSave();
+  });
+  show();
+  renderAnswers(true);
+  await pollAnswers();
+  setInterval(pollAnswers, POLL_MS);
+  document.addEventListener("visibilitychange", pollAnswers);
+}

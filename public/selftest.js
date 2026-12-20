@@ -15,8 +15,13 @@ if (status === "downloadable" || status === "downloading") {
   $("setup-btn").hidden = false;
   $("setup-btn").onclick = async () => {
     log("installing...");
-    log("install -> " + (await installLocal(cfg.lang)));
-    location.reload();
+    try {
+      const ok = await installLocal(cfg.lang);
+      log("install -> " + ok);
+      if (ok) location.reload();
+    } catch (err) {
+      log("install -> " + (err instanceof Error ? err.message : String(err)));
+    }
   };
 }
 let releasedAt = 0;
@@ -49,51 +54,61 @@ const words = (s) =>
     .split(/\s+/)
     .filter(Boolean);
 $("sample-btn").onclick = async () => {
-  const SRc = window.SpeechRecognition;
-  const ctx = new AudioContext();
-  const audio = await ctx.decodeAudioData(await (await fetch("sample.wav")).arrayBuffer());
-  const dest = ctx.createMediaStreamDestination();
-  const src = ctx.createBufferSource();
-  src.buffer = audio;
-  src.connect(dest);
-  const r = new SRc();
-  r.lang = cfg.lang;
-  r.continuous = true;
-  r.interimResults = true;
-  r.processLocally = true;
-  let text = "";
-  let firstAt = 0;
-  let t0 = 0;
-  r.onresult = (e) => {
-    if (!firstAt) firstAt = performance.now() - t0;
-    text = Array.from(e.results, (x) => x[0].transcript).join(" ");
-    $("heard").textContent = text;
-  };
-  r.onerror = (e) => log("sample error " + e.error);
-  const ended = new Promise((res) => (r.onend = res));
-  r.onstart = () => {
-    $("heard").textContent = "warming up...";
-    setTimeout(() => {
-      t0 = performance.now();
-      src.start();
-      log("sample playing");
-    }, 1000);
-  };
-  src.onended = () => setTimeout(() => r.stop(), 2000);
   try {
-    r.start(dest.stream.getAudioTracks()[0]);
+    const SRc = window.SpeechRecognition;
+    const ctx = new AudioContext();
+    const audio = await ctx.decodeAudioData(await (await fetch("sample.wav")).arrayBuffer());
+    const dest = ctx.createMediaStreamDestination();
+    const src = ctx.createBufferSource();
+    src.buffer = audio;
+    src.connect(dest);
+    const r = new SRc();
+    r.lang = cfg.lang;
+    r.continuous = true;
+    r.interimResults = true;
+    r.processLocally = true;
+    let text = "";
+    let firstAt = 0;
+    let t0 = 0;
+    r.onresult = (e) => {
+      if (!firstAt) firstAt = performance.now() - t0;
+      text = Array.from(e.results, (x) => x[0].transcript).join(" ");
+      $("heard").textContent = text;
+    };
+    r.onerror = (e) => log("sample error " + e.error);
+    const ended = new Promise((res) => (r.onend = res));
+    r.onstart = () => {
+      $("heard").textContent = "warming up...";
+      setTimeout(() => {
+        t0 = performance.now();
+        src.start();
+        log("sample playing");
+      }, 1000);
+    };
+    src.onended = () => setTimeout(() => r.stop(), 2000);
+    try {
+      r.start(dest.stream.getAudioTracks()[0]);
+    } catch (err) {
+      $("heard").textContent = "this browser can't take a recorded input (" + err.name + "); use step 3";
+      $("score").className = "fail";
+      $("score").textContent = "fail";
+      return;
+    }
+    await ended;
+    const want = words(EXPECTED);
+    const got = new Set(words(text));
+    const hit = want.filter((w) => got.has(w)).length;
+    const pct = Math.round((hit / want.length) * 100);
+    $("score").className = pct >= 70 ? "pass" : "fail";
+    $("score").textContent = pct + "% of words" + (firstAt ? ", first text " + (firstAt / 1000).toFixed(1) + " s after audio" : ", no text at all");
+    log("sample score " + pct + "%");
   } catch (err) {
-    $("heard").textContent = "this browser can't take a recorded input (" + err.name + "); use step 3";
-    return;
+    const message = err instanceof Error ? err.message : String(err);
+    $("heard").textContent = "sample failed: " + message;
+    $("score").className = "fail";
+    $("score").textContent = "fail";
+    log("sample failed " + message);
   }
-  await ended;
-  const want = words(EXPECTED);
-  const got = new Set(words(text));
-  const hit = want.filter((w) => got.has(w)).length;
-  const pct = Math.round((hit / want.length) * 100);
-  $("score").className = pct >= 70 ? "pass" : "fail";
-  $("score").textContent = pct + "% of words" + (firstAt ? ", first text " + (firstAt / 1000).toFixed(1) + " s after audio" : ", no text at all");
-  log("sample score " + pct + "%");
 };
 
 addEventListener("keydown", (e) => {
@@ -109,4 +124,13 @@ addEventListener("keyup", (e) => {
     releasedAt = performance.now();
     talker.release();
   }
+});
+const loseWindow = () => {
+  if (!talker) return;
+  releasedAt = performance.now();
+  talker.release();
+};
+addEventListener("blur", loseWindow);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) loseWindow();
 });
