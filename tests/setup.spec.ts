@@ -29,12 +29,36 @@ test("[setup] edits autosave with Saving... then Saved and the GET config reflec
   await expect(page.locator(".s-card")).toHaveCount(3);
   await page.clock.pauseAt(Date.now() + 10_000);
   await page.locator("#title").fill("Spring Jam");
+  await page.locator(".s-card").first().locator(".hints").fill("seal, coaster");
   await expect(page.locator("#status")).toHaveText("Saving...");
   await page.clock.runFor(500);
   await expect(page.locator("#status")).toHaveText("Saved");
   const cfg = await booth.config();
   expect(cfg.title).toBe("Spring Jam");
   expect(cfg.cards.map((c) => c.id)).toEqual(["worked", "didnt", "idea"]);
+  expect(cfg.cards[0].hints).toEqual(["seal", "coaster"]);
+});
+
+test("[setup] a failed save stays red and the next edit recovers", async ({ page, booth }) => {
+  const before = await booth.config();
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(3);
+  await page.clock.pauseAt(Date.now() + 10_000);
+  await page.route("**/api/config", (route) => (route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.continue()));
+  await page.locator("#title").fill("Offline title");
+  await expect(page.locator("#status")).toHaveText("Saving...");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Not saved: holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  expect((await booth.config()).title).toBe(before.title);
+  await page.unroute("**/api/config");
+  await page.locator("#title").fill("Recovered title");
+  await expect(page.locator("#status")).toHaveText("Saving...");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Saved");
+  await expect(page.locator("#status")).not.toHaveClass(/bad/);
+  expect((await booth.config()).title).toBe("Recovered title");
 });
 
 test("[setup] an incomplete card shows its pending message and is not saved", async ({ page, booth }) => {
@@ -57,6 +81,26 @@ test("[setup] an incomplete card shows its pending message and is not saved", as
   await expect(page.locator("#status")).toHaveText("Saving...");
   await page.clock.runFor(500);
   await expect(page.locator("#status")).toHaveText("Saved");
+  expect(await booth.config()).toEqual(before);
+});
+
+test("[setup] clearing the only complete card refuses to save an empty booth", async ({ page, booth }) => {
+  const cfg = await booth.config();
+  const res = await booth.putConfig({ title: cfg.title, cards: [cfg.cards[0]] });
+  expect(res.ok).toBe(true);
+  const before = await booth.config();
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(1);
+  await page.clock.pauseAt(Date.now() + 10_000);
+  const card = page.locator(".s-card").first();
+  await expect(card.getByRole("button", { name: "Remove card", exact: true })).toBeHidden();
+  await card.getByLabel("Card name", { exact: true }).fill("");
+  await card.getByLabel("Question", { exact: true }).fill("");
+  await expect(page.locator("#status")).toHaveText("Saving...");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Not saved: the booth needs a card with a name and a question");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
   expect(await booth.config()).toEqual(before);
 });
 

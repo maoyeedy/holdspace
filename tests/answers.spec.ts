@@ -1,0 +1,188 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, test } from "./fixtures";
+
+const SETUP = "/setup";
+// One poll interval plus slack for page load, but less than two intervals, so advancing the
+// clock fires the 5 s /api/entries poll exactly once (a second fire would be a harmless no-op).
+const ONE_POLL = 8000;
+
+declare global {
+  interface Window {
+    __pwHidden?: boolean;
+  }
+}
+
+test("[answers] empty state shows the hint and hides the CSV link", async ({ page, booth }) => {
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator("#empty")).toBeVisible();
+  await expect(page.locator("#empty")).toContainText("No answers yet.");
+  await expect(page.locator("#csv")).toBeHidden();
+  await expect(page.locator("#count")).toHaveText("");
+  await expect(page.locator("#answers .answer")).toHaveCount(0);
+});
+
+test("[answers] legacy game entries and unsent badges render", async ({ page, booth }) => {
+  // Seeded straight into the JSONL: a legacy entry calls the card `game` and carries no `card` key.
+  const legacy = {
+    ts: "2026-11-02T09:00:00.000Z",
+    game: "didnt",
+    question: "What didn't work, or got in the way?",
+    text: "the jump felt stiff",
+    unsent: true,
+  };
+  const modern = {
+    ts: "2026-11-02T10:00:00.000Z",
+    card: "worked",
+    question: "What worked for you?",
+    text: "the seal level",
+  };
+  await writeFile(join(booth.dir, "answers.jsonl"), `${JSON.stringify(legacy)}\n${JSON.stringify(modern)}\n`);
+  await page.goto(`${booth.url}${SETUP}`);
+  const answers = page.locator("#answers .answer");
+  await expect(answers).toHaveCount(2);
+  // Newest first: the modern entry on top, no unsent badge.
+  await expect(answers.nth(0).locator(".a-text")).toHaveText("the seal level");
+  await expect(answers.nth(0).locator(".a-card")).toHaveText("What worked");
+  await expect(answers.nth(0).locator(".a-unsent")).toBeHidden();
+  // The legacy entry reads its card from `game` and shows the unsent badge.
+  await expect(answers.nth(1).locator(".a-card")).toHaveText("What didn't");
+  await expect(answers.nth(1).locator(".a-text")).toHaveText("the jump felt stiff");
+  await expect(answers.nth(1).locator(".a-unsent")).toBeVisible();
+  await expect(answers.nth(1).locator(".a-unsent")).toHaveText("not sent");
+  await expect(answers.nth(1)).toHaveClass(/unsent/);
+});
+
+test("[answers] an answer for a removed card keeps its id and question", async ({ page, booth }) => {
+  const entry = { ts: "2026-11-02T10:00:00.000Z", card: "removed", question: "Old question?", text: "keep me" };
+  await writeFile(join(booth.dir, "answers.jsonl"), `${JSON.stringify(entry)}\n`);
+  await page.goto(`${booth.url}${SETUP}`);
+  const answer = page.locator("#answers .answer").first();
+  await expect(answer.locator(".a-card")).toHaveText("removed");
+  await expect(answer.locator(".a-card")).toHaveAttribute("title", "Old question?");
+  await expect(answer.locator(".a-text")).toHaveText("keep me");
+});
+
+test("[answers] a polled answer is prepended while the existing node and the focused editor survive", async ({ page, booth }) => {
+  const first = await booth.postFeedback({ card: "didnt", text: "first answer" });
+  expect(first.ok).toBe(true);
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  const answers = page.locator("#answers .answer");
+  await expect(answers).toHaveCount(1);
+  await page.clock.pauseAt(Date.now() + 100);
+  // Mark the existing answer node and focus a card editor: a re-render would lose both.
+  await answers.first().evaluate((el) => el.setAttribute("data-pw-keep", "yes"));
+  const editor = page.locator(".s-card").first().getByLabel("Card name", { exact: true });
+  await editor.focus();
+  const second = await booth.postFeedback({ card: "worked", text: "second answer" });
+  expect(second.ok).toBe(true);
+  await page.clock.runFor(ONE_POLL);
+  await expect(answers).toHaveCount(2);
+  await expect(answers.nth(0).locator(".a-text")).toHaveText("second answer");
+  await expect(answers.nth(1)).toHaveAttribute("data-pw-keep", "yes");
+  await expect(answers.nth(1).locator(".a-text")).toHaveText("first answer");
+  await expect(page.locator("#count")).toHaveText("2");
+  await expect(page.locator("#empty")).toBeHidden();
+  await expect(page.locator("#csv")).toBeVisible();
+  await expect(editor).toBeFocused();
+});
+
+test("[answers] hidden-tab polling skips and visibility restore picks up the answer", async ({ page, booth }) => {
+  await page.addInitScript(() => {
+    window.__pwHidden = false;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => window.__pwHidden === true,
+    });
+  });
+  let hits = 0;
+  await page.route("**/api/entries", async (route) => {
+    hits++;
+    await route.continue();
+  });
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator("#empty")).toBeVisible();
+  await expect.poll(() => hits).toBe(1);
+  await page.clock.pauseAt(Date.now() + 100);
+  const posted = await booth.postFeedback({ card: "idea", text: "while hidden" });
+  expect(posted.ok).toBe(true);
+  await page.evaluate(() => {
+    window.__pwHidden = true;
+  });
+  await page.clock.runFor(ONE_POLL);
+  // The hidden tab skips the poll: no request went out and no answer appeared.
+  expect(hits).toBe(1);
+  await expect(page.locator("#answers .answer")).toHaveCount(0);
+  await expect(page.locator("#empty")).toBeVisible();
+  await page.evaluate(() => {
+    window.__pwHidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("#answers .answer")).toHaveCount(1);
+  await expect(page.locator("#answers .answer .a-text")).toHaveText("while hidden");
+  await expect(page.locator("#empty")).toBeHidden();
+  await expect(page.locator("#count")).toHaveText("1");
+  await expect(page.locator("#csv")).toBeVisible();
+  await expect.poll(() => hits).toBe(2);
+});
+
+test("[answers] a failed entries poll shows the running error and recovery clears it", async ({ page, booth }) => {
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator("#status")).toHaveText("Saves as you type");
+  await page.clock.pauseAt(Date.now() + 100);
+  await page.route("**/api/entries", (route) => route.abort());
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveText("holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#empty")).toBeVisible();
+  const posted = await booth.postFeedback({ card: "worked", text: "after the outage" });
+  expect(posted.ok).toBe(true);
+  await page.unroute("**/api/entries");
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveText("Saves as you type");
+  await expect(page.locator("#status")).not.toHaveClass(/bad/);
+  await expect(page.locator("#answers .answer")).toHaveCount(1);
+  await expect(page.locator("#answers .answer .a-text")).toHaveText("after the outage");
+  await expect(page.locator("#count")).toHaveText("1");
+  await expect(page.locator("#csv")).toBeVisible();
+});
+
+test("[answers] Download CSV waits for the download event with exact quoted bytes", async ({ page, booth }) => {
+  // The text carries a quote, a comma and a newline; toEntry would flatten the newline, so the
+  // JSONL is seeded directly to exercise the CSV quoting contract.
+  const entry = {
+    ts: "2026-11-02T10:00:00.000Z",
+    card: "didnt",
+    question: "What didn't work, or got in the way?",
+    text: 'say "hi", then\nleave',
+    unsent: true,
+  };
+  await writeFile(join(booth.dir, "answers.jsonl"), `${JSON.stringify(entry)}\n`);
+  await page.goto(`${booth.url}${SETUP}`);
+  const csv = page.locator("#csv");
+  await expect(csv).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), csv.click()]);
+  expect(download.suggestedFilename()).toBe("answers.csv");
+  const path = await download.path();
+  if (path === null) throw new Error("download has no local path");
+  const expected = "ts,card,question,text,unsent\n" + '"2026-11-02T10:00:00.000Z","didnt","What didn\'t work, or got in the way?","say ""hi"", then\nleave","yes"\n';
+  expect(await readFile(path, "utf8")).toBe(expected);
+});
+
+test("[answers] wide setup places cards left of answers and a narrow viewport stacks answers below", async ({ page, booth }) => {
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(3);
+  const cardsBox = await page.locator("#cards").boundingBox();
+  const answersBox = await page.locator(".answers").boundingBox();
+  if (!cardsBox || !answersBox) throw new Error("layout boxes missing");
+  expect(cardsBox.x).toBeLessThan(answersBox.x);
+  expect(cardsBox.x + cardsBox.width).toBeLessThanOrEqual(answersBox.x);
+  await page.setViewportSize({ width: 500, height: 720 });
+  const stackedCards = await page.locator("#cards").boundingBox();
+  const stackedAnswers = await page.locator(".answers").boundingBox();
+  if (!stackedCards || !stackedAnswers) throw new Error("stacked layout boxes missing");
+  expect(stackedAnswers.y).toBeGreaterThanOrEqual(stackedCards.y + stackedCards.height);
+});
