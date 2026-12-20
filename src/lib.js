@@ -54,11 +54,11 @@ export function toEntry(body, cfg, now) {
   const text = typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim() : "";
   if (!text) return "text is empty";
   if (text.length > 4000) return "text is too long";
-  const cardId = b.card == null ? null : String(b.card).slice(0, 100);
+  const cardId = b.card == null ? null : String(b.card);
   const card = cardId === null ? null : cfg.cards.find((c) => c.id === cardId);
   // A card the config no longer has is a kiosk that loaded an older config: the visitor's words
   // are kept anyway, with the question that kiosk showed.
-  const asked = typeof b.question === "string" ? b.question.slice(0, 1000) : "";
+  const asked = typeof b.question === "string" ? b.question : "";
   /** @type {Entry} */
   const entry = { ts: now.toISOString(), card: cardId, question: card ? card.question : asked, text };
   if (b.unsent === true) entry.unsent = true;

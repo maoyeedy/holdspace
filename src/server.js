@@ -75,6 +75,13 @@ if (named === "-h" || named === "--help") {
   console.log(HELP);
   process.exit(0);
 }
+// PORT must be a real port before anything else happens: an invalid one stops the start with one line.
+const rawPort = process.env.PORT ?? "8787";
+const port = /^\d+$/.test(rawPort) ? Number(rawPort) : NaN;
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`invalid PORT "${rawPort}": expected an integer from 1 to 65535, for example PORT=8788`);
+  process.exit(1);
+}
 const arg = named ?? (await askEvent());
 if (arg.startsWith("-")) {
   console.error(USAGE);
@@ -131,20 +138,58 @@ live.dataFile = join(configPath, "..", entriesName(live.cfg));
 async function load() {
   live.cfg = parseConfig(await readFile(live.config, "utf8"));
 }
-const port = Number(process.env.PORT ?? 8787);
 
 /** @returns {Promise<Entry[]>} */
 async function readEntries() {
-  const text = await readFile(live.dataFile, "utf8").catch(() => "");
-  return text
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l));
+  /** @type {string} */
+  let text;
+  try {
+    text = await readFile(live.dataFile, "utf8");
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") return [];
+    throw new Error(`${live.dataFile}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+  /** @type {Entry[]} */
+  const entries = [];
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue; // a trailing newline is not an answer
+    /** @type {unknown} */
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      // Fail closed: a bad line is named, never skipped, so no answer is hidden or an id reused.
+      throw new Error(`${live.dataFile}: line ${i + 1} is not valid JSON`);
+    }
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error(`${live.dataFile}: line ${i + 1} is not an entry object`);
+    }
+    entries.push(/** @type {Entry} */ (entry));
+  }
+  return entries;
 }
 
 // Data safety: entries are only ever appended; config writes go through a temp file and a rename,
 // so a crash never leaves half a booth.toml; the config as it was before this run's first edit
-// stays in booth.toml.bak.
+// stays in booth.toml.bak. Every mutation runs one at a time, and the entry reads that must see a
+// consistent file join the same queue, so concurrent requests cannot interleave file writes.
+/** @type {Promise<void>} */
+let pending = Promise.resolve();
+/**
+ * Runs fn after every earlier queued job; a job that throws does not block the queue.
+ * @template T
+ * @param {() => Promise<T>} fn @returns {Promise<T>}
+ */
+function serialized(fn) {
+  const run = pending.then(fn);
+  pending = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
 const backedUp = new Set();
 /** @param {string} config @param {string} text */
 async function writeConfig(config, text) {
@@ -191,38 +236,42 @@ const server = createServer(async (req, res) => {
   const method = req.method ?? "GET";
   try {
     if (path === "/api/config" && method === "GET") return json(200, live.cfg);
-    if (path === "/api/entries") return json(200, await readEntries());
+    if (path === "/api/entries") return json(200, await serialized(readEntries));
     if (path === "/api/export.csv") {
-      return res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="answers.csv"` }).end(toCsv(await readEntries()));
+      const entries = await serialized(readEntries);
+      return res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="answers.csv"` }).end(toCsv(entries));
     }
     if (path === "/api/feedback" && method === "POST") {
       const body = await readJson(req);
       const entry = toEntry(body, live.cfg, new Date());
       if (typeof entry === "string") return json(400, { error: entry });
-      await appendFile(live.dataFile, JSON.stringify(entry) + "\n");
+      await serialized(() => appendFile(live.dataFile, JSON.stringify(entry) + "\n"));
       return json(200, { ok: true });
     }
     if (path === "/api/setup") return json(200, setupState());
     if (path === "/api/config" && method === "PUT") {
       // The setup page edits the title and the cards; the language stays.
       const b = (await readJson(req)) ?? {};
-      // A new card gets its id once, from its name; the id stays when the name changes (entries use it).
-      // Ids already in the entries stay taken, so a new card never inherits a removed card's answers.
-      /** @type {any[]} */
-      const sent = Array.isArray(b.cards) ? b.cards : [];
-      /** @type {string[]} */
-      const ids = [...sent.map((c) => c.id).filter(Boolean), ...live.cfg.cards.map((c) => c.id), ...(await readEntries()).map((e) => cardOf(e) ?? "")];
-      const cards = sent.map((c) => {
-        if (c.id) return c;
-        const id = uniqueSlug(String(c.name ?? ""), ids, "card");
-        ids.push(id);
-        return { ...c, id };
+      const state = await serialized(async () => {
+        // A new card gets its id once, from its name; the id stays when the name changes (entries use it).
+        // Ids already in the entries stay taken, so a new card never inherits a removed card's answers.
+        /** @type {any[]} */
+        const sent = Array.isArray(b.cards) ? b.cards : [];
+        /** @type {string[]} */
+        const ids = [...sent.map((c) => c.id).filter(Boolean), ...live.cfg.cards.map((c) => c.id), ...(await readEntries()).map((e) => cardOf(e) ?? "")];
+        const cards = sent.map((c) => {
+          if (c.id) return c;
+          const id = uniqueSlug(String(c.name ?? ""), ids, "card");
+          ids.push(id);
+          return { ...c, id };
+        });
+        const text = toToml({ ...live.cfg, title: String(b.title ?? ""), cards });
+        parseConfig(text); // throws on a bad or missing card: nothing is written
+        await writeConfig(live.config, text);
+        await load();
+        return setupState();
       });
-      const text = toToml({ ...live.cfg, title: String(b.title ?? ""), cards });
-      parseConfig(text); // throws on a bad or missing card: nothing is written
-      await writeConfig(live.config, text);
-      await load();
-      return json(200, setupState());
+      return json(200, state);
     }
     const name = path === "/" ? "index.html" : path === "/setup" ? "setup.html" : decodeURIComponent(path.slice(1));
     if (name.includes("..")) return res.writeHead(400).end("no");

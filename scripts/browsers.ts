@@ -13,22 +13,29 @@ export function launchBrowser() {
   });
 }
 
-/** Installs Chrome's on-device en-US model; install() needs a user gesture, so a real click. */
+/** Installs Chrome's on-device en-US model; install() needs a user gesture, so a real click.
+ * Uncaught page errors on the page fail the call. */
 export async function installModel(browser: Browser, url: string) {
   const p: Page = await browser.newPage();
-  await p.goto(url);
-  await p.evaluate(() => {
-    const b = document.createElement("button");
-    b.id = "inst";
-    b.textContent = "install";
-    document.body.prepend(b);
-    b.onclick = () => {
-      window.__inst = window.SpeechRecognition!.install!({ langs: ["en-US"], processLocally: true }).catch((e) => String(e));
-    };
-  });
-  await p.locator("#inst").click();
-  const res = await p.evaluate(() => window.__inst);
-  const status = await p.evaluate(() => window.SpeechRecognition!.available!({ langs: ["en-US"], processLocally: true }));
-  await p.close();
-  return { install: res, status };
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await p.goto(url);
+    await p.evaluate(() => {
+      const b = document.createElement("button");
+      b.id = "inst";
+      b.textContent = "install";
+      document.body.prepend(b);
+      b.onclick = () => {
+        window.__inst = window.SpeechRecognition!.install!({ langs: ["en-US"], processLocally: true }).catch((e) => String(e));
+      };
+    });
+    await p.locator("#inst").click();
+    const res = await p.evaluate(() => window.__inst);
+    const status = await p.evaluate(() => window.SpeechRecognition!.available!({ langs: ["en-US"], processLocally: true }));
+    if (errors.length) throw new Error(`uncaught page errors on ${url}: ${errors.join("; ")}`);
+    return { install: res, status };
+  } finally {
+    await p.close();
+  }
 }

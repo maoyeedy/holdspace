@@ -316,6 +316,56 @@ test("[idle-unsent] a forgotten draft is saved as unsent after an idle minute", 
   await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
 });
 
+test("[idle-save-failure] a failed idle unsent save shows the error and keeps the draft", async ({ page, booth }) => {
+  await page.clock.install();
+  await page.route("**/api/feedback", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "disk on fire" }) }));
+  await installFakeSpeech(page, { transcript: "a forgotten thought" });
+  await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
+  await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "listening");
+  await page.clock.runFor(200); // the fake's scripted interim lands
+  await expect(page.locator("#live")).toHaveText("let me ride");
+  await page.keyboard.up("Space");
+  await page.clock.runFor(200); // the fake's stop() ends
+  await expect(page.locator("#said")).toHaveText("a forgotten thought");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "idle");
+  expect(await storedEntries(booth)).toEqual([]);
+  // A minute idle: the unsent save fails -- the error shows, the draft and the ask screen stay.
+  await page.clock.fastForward(61_000);
+  await expect(page.locator("#error")).toBeVisible();
+  await expect(page.locator("#error")).toContainText("Could not save (disk on fire)");
+  await expect(page.locator("#said")).toHaveText("a forgotten thought");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  expect(await storedEntries(booth)).toEqual([]);
+});
+
+test("[idle-during-send] the idle minute cannot save over a send that is still in flight", async ({ page, booth }) => {
+  await page.clock.install();
+  let posts = 0;
+  await page.route("**/api/feedback", async (route) => {
+    posts++;
+    await new Promise((r) => setTimeout(r, 400)); // keep the send in flight across the idle minute
+    await route.continue();
+  });
+  await installFakeSpeech(page, { transcript: "sent before the minute" });
+  await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
+  await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
+  await page.keyboard.down("Space");
+  await page.clock.runFor(200); // the fake's scripted interim lands
+  await page.keyboard.up("Space");
+  await page.clock.runFor(200); // the fake's stop() ends
+  await expect(page.locator("#said")).toHaveText("sent before the minute");
+  await page.keyboard.press("Enter"); // the send starts; its response is still in flight
+  await page.clock.fastForward(61_000); // the idle minute passes mid-send
+  await expect.poll(() => storedEntries(booth)).toEqual([{ ts: expect.any(String), card: "worked", question: "What worked for you?", text: "sent before the minute" }]);
+  expect(posts).toBe(1);
+});
+
 test("[config-reload] config changes reload only when nobody is mid-answer", async ({ page, booth }) => {
   await page.clock.install();
   await installFakeSpeech(page, { transcript: "held words" });

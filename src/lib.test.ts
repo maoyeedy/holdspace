@@ -28,6 +28,13 @@ test("every non-empty answer is stored, even for a card the config no longer has
   }
 });
 
+test("toEntry keeps the full posted card id and the kiosk-shown question beyond 100 and 1000 chars", () => {
+  const longId = "card-" + "x".repeat(150);
+  const longQuestion = "q".repeat(1200);
+  const entry = toEntry({ card: longId, text: "hi", question: longQuestion }, cfg, now);
+  expect(entry).toMatchObject({ card: longId, question: longQuestion });
+});
+
 test("a booth has one to eight cards, each with a unique slug id", () => {
   expect(() => parseConfig('title = "x"')).toThrow("at least one card");
   const many = (n: number) => Array.from({ length: n }, (_, i) => `[[card]]\nid="c${i}"\nname="n"\nquestion="q"`).join("\n");

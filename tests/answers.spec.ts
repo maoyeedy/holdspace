@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "./fixtures";
 
 const SETUP = "/setup";
@@ -185,4 +186,115 @@ test("[answers] wide setup places cards left of answers and a narrow viewport st
   const stackedAnswers = await page.locator(".answers").boundingBox();
   if (!stackedCards || !stackedAnswers) throw new Error("stacked layout boxes missing");
   expect(stackedAnswers.y).toBeGreaterThanOrEqual(stackedCards.y + stackedCards.height);
+});
+
+test("[answers] polls do not stack while one is in flight", async ({ page, booth }) => {
+  let hits = 0;
+  let releaseSecond!: () => void;
+  const secondGate = new Promise<void>((ok) => (releaseSecond = ok));
+  await page.route("**/api/entries", async (route) => {
+    hits++;
+    if (hits === 2) await secondGate; // hold the interval poll before it reaches the server
+    await route.continue();
+  });
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect.poll(() => hits).toBe(1); // the initial poll
+  await page.clock.pauseAt(Date.now() + 100);
+  await page.clock.runFor(ONE_POLL);
+  await expect.poll(() => hits).toBe(2); // the interval poll is now in flight, held at the gate
+  const posted = await booth.postFeedback({ card: "worked", text: "during the flight" });
+  expect(posted.ok).toBe(true);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.clock.runFor(ONE_POLL);
+  await delay(500); // let any overlapping poll reach the route
+  expect(hits).toBe(2); // the guard skips polls while one is in flight
+  await expect(page.locator("#answers .answer")).toHaveCount(0); // nothing new was rendered
+  releaseSecond();
+  await expect(page.locator("#answers .answer")).toHaveCount(1); // the held poll completes and shows the answer
+  await page.clock.runFor(ONE_POLL);
+  await expect.poll(() => hits).toBeGreaterThanOrEqual(3); // polling resumes once the in-flight poll settles
+});
+
+test("[answers] a 400 or malformed entries poll keeps the last good answers without uncaught errors", async ({ page, booth }) => {
+  const entry = { ts: "2026-11-02T10:00:00.000Z", card: "worked", question: "What worked for you?", text: "keep me" };
+  await writeFile(join(booth.dir, "answers.jsonl"), `${JSON.stringify(entry)}\n`);
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  const answers = page.locator("#answers .answer");
+  await expect(answers).toHaveCount(1);
+  await page.clock.pauseAt(Date.now() + 100);
+  let mode = "error";
+  await page.route("**/api/entries", (route) =>
+    mode === "error"
+      ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "boom" }) })
+      : route.fulfill({ status: 200, contentType: "application/json", body: "not json{" }),
+  );
+  await page.clock.runFor(ONE_POLL);
+  await expect(answers).toHaveCount(1);
+  await expect(answers.first().locator(".a-text")).toHaveText("keep me");
+  await expect(page.locator("#count")).toHaveText("1");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#status")).toContainText("Could not read answers: boom");
+  mode = "malformed";
+  await page.clock.runFor(ONE_POLL);
+  await expect(answers).toHaveCount(1);
+  await expect(answers.first().locator(".a-text")).toHaveText("keep me");
+  await expect(page.locator("#count")).toHaveText("1");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await expect(page.locator("#status")).toContainText("Could not read answers");
+  await page.unroute("**/api/entries");
+  await page.clock.runFor(ONE_POLL);
+  await expect(page.locator("#status")).toHaveText("Saves as you type");
+  await expect(page.locator("#status")).not.toHaveClass(/bad/);
+});
+
+test("[answers] a poll failure and its recovery leave a red save failure alone while the edit is unsaved", async ({ page, booth }) => {
+  const before = await booth.config();
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  await expect(page.locator(".s-card")).toHaveCount(3);
+  await page.clock.pauseAt(Date.now() + 100);
+  await page.route("**/api/config", (route) => (route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.continue()));
+  await page.locator("#title").fill("Offline title");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Not saved: holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await page.route("**/api/entries", (route) => route.abort());
+  await page.clock.runFor(ONE_POLL);
+  // The poll failure must not overwrite the red save failure.
+  await expect(page.locator("#status")).toHaveText("Not saved: holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  await page.unroute("**/api/entries");
+  await page.clock.runFor(ONE_POLL);
+  // The poll recovery must not clear it either: the edit is still unsaved.
+  await expect(page.locator("#status")).toHaveText("Not saved: holdspace is not running");
+  await expect(page.locator("#status")).toHaveClass(/bad/);
+  expect((await booth.config()).title).toBe(before.title);
+  await page.unroute("**/api/config");
+  await page.locator("#title").fill("Recovered title");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Saved");
+  expect((await booth.config()).title).toBe("Recovered title");
+});
+
+test("[answers] an autosave updates answer card labels without rebuilding the list", async ({ page, booth }) => {
+  const entry = { ts: "2026-11-02T10:00:00.000Z", card: "worked", question: "What worked for you?", text: "keep me" };
+  await writeFile(join(booth.dir, "answers.jsonl"), `${JSON.stringify(entry)}\n`);
+  await page.clock.install();
+  await page.goto(`${booth.url}${SETUP}`);
+  const answers = page.locator("#answers .answer");
+  await expect(answers).toHaveCount(1);
+  await expect(answers.first().locator(".a-card")).toHaveText("What worked");
+  await page.clock.pauseAt(Date.now() + 100);
+  // Mark the existing answer node: a re-render would lose the marker.
+  await answers.first().evaluate((el) => el.setAttribute("data-pw-keep", "yes"));
+  await page.locator(".s-card").first().locator(".name").fill("Renamed card");
+  await expect(page.locator("#status")).toHaveText("Saving...");
+  await page.clock.runFor(500);
+  await expect(page.locator("#status")).toHaveText("Saved");
+  // The label follows the renamed card, but the existing node is not rebuilt.
+  await expect(answers).toHaveCount(1);
+  await expect(answers.first()).toHaveAttribute("data-pw-keep", "yes");
+  await expect(answers.first().locator(".a-card")).toHaveText("Renamed card");
 });

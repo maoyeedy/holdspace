@@ -50,7 +50,7 @@ async function startBooth(): Promise<{ booth: Booth; close(): Promise<void> }> {
   const dir = await mkdtemp(join(tmpdir(), "holdspace-playwright-"));
   const port = await unusedPort();
   const url = `http://localhost:${port}`;
-  const child = spawn(process.execPath, [join(ROOT, "src/server.js"), dir], {
+  const child = spawn("node", [join(ROOT, "src/server.js"), dir], {
     env: { ...process.env, PORT: String(port), NO_COLOR: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });

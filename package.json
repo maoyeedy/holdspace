@@ -25,7 +25,7 @@
     "typecheck": "bun check --no-script -i && bun check --no-script -i -p public && bun check --no-script -i -p scripts && bun check --no-script -i -p tests",
     "lint": "bun lint --no-script",
     "fmt:check": "bun fmt --no-script --check",
-    "test": "bun test src",
+    "test": "bun test src scripts",
     "check": "bun scripts/check.ts",
     "e2e": "bun scripts/e2e.ts",
     "speech-check": "bun scripts/speech-check.ts",

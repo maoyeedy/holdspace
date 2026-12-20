@@ -10,8 +10,10 @@ export interface FakeSpeechOptions {
   scripted?: boolean;
   endDelay?: number | null;
   installResult?: boolean;
+  installThrow?: boolean;
   userAgent?: string;
   error?: string;
+  errorEndsSession?: boolean;
   startThrow?: boolean;
   rejectPhrases?: boolean;
 }
@@ -77,6 +79,7 @@ export async function installFakeSpeech(page: Page, options: FakeSpeechOptions =
       }
 
       static async install(): Promise<boolean> {
+        if (opts.installThrow) throw new Error("fake install failed");
         const ok = opts.installResult ?? true;
         if (ok) localStorage.setItem("holdspace-pw-installed", "1");
         return ok;
@@ -109,6 +112,12 @@ export async function installFakeSpeech(page: Page, options: FakeSpeechOptions =
               const event = { error };
               this.onerror?.(event);
               this.fire("error", event);
+              if (opts.errorEndsSession) {
+                // Chrome ends the session right after reporting the error.
+                this.live = false;
+                this.onend?.();
+                this.fire("end");
+              }
             }, 0),
           );
         }

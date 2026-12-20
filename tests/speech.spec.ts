@@ -164,6 +164,69 @@ for (const error of SUPPRESSED_ERRORS) {
   });
 }
 
+test("[speech] a fatal error that ends the session starts no replacement session while SPACE is held", async ({ page, booth }) => {
+  await installFakeSpeech(page, { error: "not-allowed", errorEndsSession: true, scripted: false });
+  await openAsk(page, booth);
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "error");
+  await expect(page.locator("#error")).toHaveText("The microphone is blocked. Please tell the person at the booth.");
+  // Chrome fires end right after the fatal error. The old code started a replacement
+  // session on every end, looping for as long as the key stayed held.
+  await page.waitForTimeout(300);
+  expect(await readStarts(page)).toBe(1);
+  expect(await page.evaluate(() => (window.__pwInstances ?? []).length)).toBe(1);
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "error");
+  await expect(page.locator("#error")).toBeVisible();
+  await page.keyboard.up("Space");
+});
+
+test("[speech] a fatal error commits the heard words, restarts nothing and keeps the error visible", async ({ page, booth }) => {
+  await installFakeSpeech(page, { scripted: false });
+  await openAsk(page, booth);
+  await page.keyboard.down("Space");
+  await page.evaluate(() => window.__pwRec!.speak("ride the seal"));
+  await expect(page.locator("#live")).toHaveText("ride the seal");
+  // Chrome reports a fatal error and then ends the session.
+  await page.evaluate(() => {
+    const rec = window.__pwRec!;
+    rec.onerror!({ error: "audio-capture" });
+    rec.end();
+  });
+  await expect(page.locator("#said")).toHaveText("ride the seal");
+  await expect(page.locator("#live")).toHaveText("");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "error");
+  await expect(page.locator("#error")).toHaveText("No microphone found. Please tell the person at the booth.");
+  await page.waitForTimeout(300);
+  expect(await readStarts(page)).toBe(1);
+  await page.keyboard.up("Space");
+  // The error stays visible after the release...
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "error");
+  await expect(page.locator("#error")).toBeVisible();
+  // ...and a fresh hold starts a new session that joins the committed words.
+  await page.keyboard.down("Space");
+  await expect.poll(() => readStarts(page)).toBe(2);
+  await page.evaluate(() => window.__pwRec!.speak("second thought"));
+  await expect(page.locator("#live")).toHaveText("second thought");
+  await page.keyboard.up("Space");
+  await expect(page.locator("#said")).toHaveText("ride the seal second thought");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "sent");
+  await expect.poll(() => storedEntries(booth)).toEqual([{ ts: expect.any(String), card: "didnt", question: "What didn't work, or got in the way?", text: "ride the seal second thought" }]);
+});
+
+test("[speech] a fatal error after the release settles ENTER's wait instead of the 3 s cap", async ({ page, booth }) => {
+  await installFakeSpeech(page, { endDelay: null, scripted: false });
+  await openAsk(page, booth);
+  await page.keyboard.down("Space");
+  await page.evaluate(() => window.__pwRec!.speak("heard words"));
+  await expect(page.locator("#live")).toHaveText("heard words");
+  await page.keyboard.up("Space");
+  // The recognizer never ends on its own (endDelay: null), so only the error can release ENTER.
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.__pwRec!.onerror!({ error: "audio-capture" }));
+  await expect.poll(() => storedEntries(booth), { timeout: 2000 }).toEqual([{ ts: expect.any(String), card: "didnt", question: "What didn't work, or got in the way?", text: "heard words" }]);
+});
+
 test("[speech] start() throwing shows an error instead of an uncaught pageerror", async ({ page, booth }) => {
   await installFakeSpeech(page, { startThrow: true, scripted: false });
   await openAsk(page, booth);
@@ -172,6 +235,18 @@ test("[speech] start() throwing shows an error instead of an uncaught pageerror"
   await expect(page.locator("#error")).toBeVisible();
   await expect(page.locator("#error")).toHaveText("Speech error: Error: fake start failed");
   await page.keyboard.up("Space");
+});
+
+test("[speech] start() throwing does not leave the kiosk stuck on finishing after the key is released", async ({ page, booth }) => {
+  await installFakeSpeech(page, { startThrow: true, scripted: false });
+  await openAsk(page, booth);
+  await page.keyboard.down("Space");
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "error");
+  await page.keyboard.up("Space");
+  // The old code switched to "finishing" on the release and no session ever ended,
+  // leaving the kiosk stuck there. The error stays visible instead.
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "error");
+  await expect(page.locator("#error")).toBeVisible();
 });
 
 test("[speech] settled() caps a never-ending stop at about 3 s so ENTER still saves the heard text", async ({ page, booth }) => {

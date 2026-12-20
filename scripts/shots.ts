@@ -3,15 +3,16 @@
 // words stream in, and sends. Same seed, same text, so a rerun only shows layout changes. The clip is
 // also written as answer.webm, answer.mp4 and answer.gif: Telegram plays the MP4 and converts the GIF.
 // Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp, libvpx and x264.
+// The booth server starts on a dynamic port (scripts/booth.ts); uncaught page errors fail the run.
 import type { Page } from "@playwright/test";
 import { launchBrowser } from "./browsers";
+import { startBooth } from "./booth";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { toToml } from "../src/lib.js";
 
 const OUT = resolve(Bun.argv[2] ?? join(import.meta.dir, "../shots"));
-const PORT = "8797";
 const COUNTS = [2, 3, 4, 8];
 const PALETTE = ["#4f7d4b", "#d9534a", "#3d6f9e", "#c07a2c", "#7a5aa6", "#2f7f7a"]; // public/setup.js
 const WORDS = (
@@ -37,9 +38,9 @@ const sentence = (lo: number, hi: number, end = ".") => cap(words(int(lo, hi))) 
 /** Records the answer flow at 1280x720 into an animated WebP and the same clip as WebM, MP4 and
  *  GIF: frames are screenshots with their real timing, joined by ffmpeg. The fake recognizer shows
  *  words as they are "said". A `base` of `answer` writes answer.webp/.webm/.mp4/.gif. */
-async function record(page: Page, base: string) {
+async function record(page: Page, base: string, url: string) {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(`http://localhost:${PORT}/`);
+  await page.goto(`${url}/`);
   await Bun.sleep(600);
   await page.keyboard.press("2"); // the picker is still; the recording starts on the question
   await Bun.sleep(800);
@@ -86,6 +87,7 @@ async function record(page: Page, base: string) {
 
 await mkdir(OUT, { recursive: true });
 const browser = await launchBrowser();
+const pageErrors: string[] = [];
 for (const n of COUNTS) {
   seed = 7; // each count starts from the same text, so card 1 reads the same in every shot
   const cards = Array.from({ length: n }, (_, i) => ({
@@ -96,63 +98,72 @@ for (const n of COUNTS) {
     hints: [],
   }));
   const tmp = await mkdtemp(join(tmpdir(), "holdspace-shots-"));
-  const dir = join(tmp, "spring-jam"); // the setup page shows this folder name
-  await mkdir(dir);
-  await writeFile(join(dir, "booth.toml"), toToml({ title: "Spring Jam", lang: "en-US", cards }));
-  const start = Date.parse("2026-05-14T13:00:00Z");
-  const entries = Array.from({ length: 12 }, (_, i) => {
-    const c = cards[int(0, n - 1)];
-    const text = Array.from({ length: int(1, 3) }, () => sentence(5, 18)).join(" ");
-    return JSON.stringify({ ts: new Date(start + i * 7 * 60_000).toISOString(), card: c.id, question: c.question, text });
-  });
-  await writeFile(join(dir, "answers.jsonl"), entries.join("\n") + "\n");
-  const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js"), dir], { env: { ...Bun.env, PORT }, stdout: "ignore" });
-  await Bun.sleep(800);
-  const page = await browser.newPage();
-  await page.addInitScript(() => {
-    // words arrive as interim results while held; stop() makes them final, like Chrome
-    window.SpeechRecognition = class {
-      declare heard: string[];
-      declare onstart: (() => void) | null;
-      declare onresult: ((e: FakeRecognitionEvent) => void) | null;
-      declare onend: (() => void) | null;
-      static async available(): Promise<FakeRecognitionStatus> {
-        return "available";
-      }
-      start() {
-        this.heard = [];
-        window.__rec = this;
-        this.onstart?.();
-      }
-      speak(w: string) {
-        this.heard.push(w);
-        this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: false })] });
-      }
-      stop() {
-        setTimeout(() => {
-          if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: true })] });
-          this.onend?.();
-        }, 150);
-      }
-      abort() {
-        setTimeout(() => this.onend?.(), 10);
-      }
-    };
-  });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`http://localhost:${PORT}/setup`);
-  await page.addStyleTag({ content: "#files { visibility: hidden; }" }); // the temp path names the user
-  await Bun.sleep(600);
-  await page.screenshot({ path: join(OUT, `setup-${n}.png`) });
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto(`http://localhost:${PORT}/`);
-  await Bun.sleep(600);
-  await page.screenshot({ path: join(OUT, `kiosk-${n}.png`) });
-  if (n === 3) await record(page, join(OUT, "answer"));
-  await page.close();
-  server.kill();
-  await server.exited;
-  await rm(tmp, { recursive: true, force: true });
+  try {
+    const dir = join(tmp, "spring-jam"); // the setup page shows this folder name
+    await mkdir(dir);
+    await writeFile(join(dir, "booth.toml"), toToml({ title: "Spring Jam", lang: "en-US", cards }));
+    const start = Date.parse("2026-05-14T13:00:00Z");
+    const entries = Array.from({ length: 12 }, (_, i) => {
+      const c = cards[int(0, n - 1)];
+      const text = Array.from({ length: int(1, 3) }, () => sentence(5, 18)).join(" ");
+      return JSON.stringify({ ts: new Date(start + i * 7 * 60_000).toISOString(), card: c.id, question: c.question, text });
+    });
+    await writeFile(join(dir, "answers.jsonl"), entries.join("\n") + "\n");
+    const booth = await startBooth({ dir });
+    try {
+      const page = await browser.newPage();
+      page.on("pageerror", (e) => pageErrors.push(e.message));
+      await page.addInitScript(() => {
+        // words arrive as interim results while held; stop() makes them final, like Chrome
+        window.SpeechRecognition = class {
+          declare heard: string[];
+          declare onstart: (() => void) | null;
+          declare onresult: ((e: FakeRecognitionEvent) => void) | null;
+          declare onend: (() => void) | null;
+          static async available(): Promise<FakeRecognitionStatus> {
+            return "available";
+          }
+          start() {
+            this.heard = [];
+            window.__rec = this;
+            this.onstart?.();
+          }
+          speak(w: string) {
+            this.heard.push(w);
+            this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: false })] });
+          }
+          stop() {
+            setTimeout(() => {
+              if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: true })] });
+              this.onend?.();
+            }, 150);
+          }
+          abort() {
+            setTimeout(() => this.onend?.(), 10);
+          }
+        };
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${booth.url}/setup`);
+      await page.addStyleTag({ content: "#files { visibility: hidden; }" }); // the temp path names the user
+      await Bun.sleep(600);
+      await page.screenshot({ path: join(OUT, `setup-${n}.png`) });
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.goto(`${booth.url}/`);
+      await Bun.sleep(600);
+      await page.screenshot({ path: join(OUT, `kiosk-${n}.png`) });
+      if (n === 3) await record(page, join(OUT, "answer"), booth.url);
+      await page.close();
+    } finally {
+      await booth.close();
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 }
 await browser.close();
+if (pageErrors.length) {
+  for (const e of pageErrors) console.error("pageerror", e);
+  process.exit(1);
+}
 console.log(OUT);
