@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Stays JavaScript: Node runs this published bin directly and does not strip types in node_modules.
 // @ts-check
 import { spawn } from "node:child_process";
 import { appendFile, constants, copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
@@ -32,7 +33,11 @@ const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 /** @param {Parameters<typeof styleText>[0]} s @param {string} t */
 const paint = (s, t) => (tty ? styleText(s, t) : t);
 let isNew = false;
-const exists = (/** @type {string} */ p) => stat(p).then(() => true, () => false);
+const exists = (/** @type {string} */ p) =>
+  stat(p).then(
+    () => true,
+    () => false,
+  );
 const HOME = normalize(process.env.HOLDSPACE_HOME ?? dataHome(process.platform, process.env, homedir()));
 
 /** @returns {Promise<string[]>} the event folders in HOME */
@@ -131,7 +136,10 @@ const port = Number(process.env.PORT ?? 8787);
 /** @returns {Promise<Entry[]>} */
 async function readEntries() {
   const text = await readFile(live.dataFile, "utf8").catch(() => "");
-  return text.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  return text
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
 }
 
 // Data safety: entries are only ever appended; config writes go through a temp file and a rename,
@@ -185,9 +193,7 @@ const server = createServer(async (req, res) => {
     if (path === "/api/config" && method === "GET") return json(200, live.cfg);
     if (path === "/api/entries") return json(200, await readEntries());
     if (path === "/api/export.csv") {
-      return res
-        .writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="answers.csv"` })
-        .end(toCsv(await readEntries()));
+      return res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="answers.csv"` }).end(toCsv(await readEntries()));
     }
     if (path === "/api/feedback" && method === "POST") {
       const body = await readJson(req);

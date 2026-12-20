@@ -1,0 +1,15 @@
+[lint]
+ignorePatterns = ["node_modules/", "shots/", "scripts/clips/", "test-results/", "playwright-report/"]
+maxWarnings = 0
+
+[lint.rules]
+# Style-only rules would churn the repo's compact, hand-written expressions.
+"prefer-template" = "off"
+"no-cond-assign" = "off"
+"@typescript-eslint/no-non-null-assertion" = "off"
+
+[fmt]
+printWidth = 200
+endOfLine = "lf"
+sortImports = false
+ignorePatterns = ["node_modules/", "shots/", "scripts/clips/", "test-results/", "playwright-report/", "bun.lock"]

@@ -6,3 +6,6 @@ data/
 shots/
 # bun check --incremental cache, written beside each tsconfig
 *.tsbuildinfo
+# Playwright failure traces, screenshots and reports
+test-results/
+playwright-report/

@@ -1,3 +1,4 @@
+// Stays JavaScript: the published Node bin imports this file without a build step.
 // @ts-check
 import { parse, stringify } from "smol-toml";
 
@@ -97,7 +98,12 @@ export function dataHome(platform, env, home) {
 /** A lowercase slug for ids and folder names, unique among taken; "" becomes fallback.
  *  @param {string} text @param {Iterable<string>} taken @param {string} fallback @returns {string} */
 export function uniqueSlug(text, taken, fallback) {
-  const base = text.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || fallback;
+  const base =
+    text
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || fallback;
   const used = new Set(taken);
   let slug = base;
   for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;

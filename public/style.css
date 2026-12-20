@@ -4,7 +4,8 @@
   font-weight: 100 900;
   font-display: swap;
   src: url("fonts/onest-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "Onest";
@@ -24,9 +25,18 @@
   color: var(--ink);
   background: var(--bg);
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; }
-body { transition: background 0.4s; }
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  transition: background 0.4s;
+}
 .screen {
   height: 100vh;
   padding: 6vh 8vw;
@@ -35,18 +45,56 @@ body { transition: background 0.4s; }
   justify-content: center;
   gap: 3.2vh;
 }
-.screen[hidden] { display: none; }
-.kicker { margin: 0; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); font-size: 1.6vw; }
-h1 { margin: 0; font-size: 5vw; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
-h1.big { font-size: 7vw; color: var(--accent); }
-.hint { margin: 0; color: var(--soft); font-size: 1.5vw; }
-.note { margin: 0; color: var(--soft); font-size: 1.15vw; }
-.error { margin: 0; color: #b3261e; font-weight: 700; font-size: 1.5vw; }
-a { color: inherit; }
+.screen[hidden] {
+  display: none;
+}
+.kicker {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-size: 1.6vw;
+}
+h1 {
+  margin: 0;
+  font-size: 5vw;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h1.big {
+  font-size: 7vw;
+  color: var(--accent);
+}
+.hint {
+  margin: 0;
+  color: var(--soft);
+  font-size: 1.5vw;
+}
+.note {
+  margin: 0;
+  color: var(--soft);
+  font-size: 1.15vw;
+}
+.error {
+  margin: 0;
+  color: #b3261e;
+  font-weight: 700;
+  font-size: 1.5vw;
+}
+a {
+  color: inherit;
+}
 
 /* Up to 8 cards: 4 columns, at most 2 rows, all one size. The rows share the space left under
    the heading; app.js shrinks the names (--fit) until the longest one fits its card. */
-#pick:not([hidden]) { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; align-content: stretch; }
+#pick:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  align-content: stretch;
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
@@ -76,19 +124,51 @@ a { color: inherit; }
   cursor: pointer;
   transition: transform 0.15s;
 }
-.card:hover { transform: translateY(-0.4vh) rotate(-0.4deg); }
-.card kbd { font-size: min(2.6vw, calc(12vh / var(--rows, 1))); padding: 0.25em 0.7em; }
-.card kbd { align-self: start; }
+.card:hover {
+  transform: translateY(-0.4vh) rotate(-0.4deg);
+}
+.card kbd {
+  font-size: min(2.6vw, calc(12vh / var(--rows, 1)));
+  padding: 0.25em 0.7em;
+}
+.card kbd {
+  align-self: start;
+}
 /* The name fills its track, so app.js can tell when it overflows; it sits at the bottom. */
-.card > span { align-self: stretch; justify-self: stretch; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: safe flex-end; overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; }
-.card:active { transform: scale(0.98); }
+.card > span {
+  align-self: stretch;
+  justify-self: stretch;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe flex-end;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+.card:active {
+  transform: scale(0.98);
+}
 
 /* The ask screen has no text box: a box says "type here", and this stand only listens.
    The question sits on top, the spoken words flow under it like captions, and the one big
    key at the bottom is the instruction. */
-#ask:not([hidden]) { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; justify-content: stretch; align-content: stretch; }
-#ask h1 { transition: font-size 0.3s; font-size: var(--q, 5vw); overflow-wrap: anywhere; }
-body.has-text #ask h1 { font-size: min(3vw, var(--q, 5vw)); color: var(--soft); }
+#ask:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  justify-content: stretch;
+  align-content: stretch;
+}
+#ask h1 {
+  transition: font-size 0.3s;
+  font-size: var(--q, 5vw);
+  overflow-wrap: anywhere;
+}
+body.has-text #ask h1 {
+  font-size: min(3vw, var(--q, 5vw));
+  color: var(--soft);
+}
 
 .bar {
   min-height: 0;
@@ -99,7 +179,9 @@ body.has-text #ask h1 { font-size: min(3vw, var(--q, 5vw)); color: var(--soft); 
   display: flex;
   flex-direction: column;
 }
-.bar::-webkit-scrollbar { display: none; }
+.bar::-webkit-scrollbar {
+  display: none;
+}
 .words {
   margin: auto 0 0;
   padding-top: 4.5vw;
@@ -109,7 +191,9 @@ body.has-text #ask h1 { font-size: min(3vw, var(--q, 5vw)); color: var(--soft); 
   max-width: 62ch;
   text-wrap: pretty;
 }
-#live { color: var(--soft); }
+#live {
+  color: var(--soft);
+}
 body.holding .words::after {
   content: "";
   display: inline-block;
@@ -120,12 +204,35 @@ body.holding .words::after {
   background: var(--accent);
   animation: caret 1s steps(1) infinite;
 }
-@keyframes caret { 50% { opacity: 0; } }
-.placeholder { margin: 0; font-size: 2.2vw; color: var(--soft); font-weight: 500; }
-.placeholder[hidden] { display: none; }
-body.just-sent .placeholder { color: var(--accent); font-weight: 700; }
-.bar.nudge { animation: nudge 0.35s; }
-@keyframes nudge { 25% { transform: translateX(-0.8vw); } 75% { transform: translateX(0.8vw); } }
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.placeholder {
+  margin: 0;
+  font-size: 2.2vw;
+  color: var(--soft);
+  font-weight: 500;
+}
+.placeholder[hidden] {
+  display: none;
+}
+body.just-sent .placeholder {
+  color: var(--accent);
+  font-weight: 700;
+}
+.bar.nudge {
+  animation: nudge 0.35s;
+}
+@keyframes nudge {
+  25% {
+    transform: translateX(-0.8vw);
+  }
+  75% {
+    transform: translateX(0.8vw);
+  }
+}
 
 /* Keys: the on-screen keyboard mirrors the real one. SPACE is drawn as the widest key on
    the keyboard, centred, and it goes down when the real key does. */
@@ -159,14 +266,30 @@ kbd {
   background: var(--ink);
   color: var(--bg);
   box-shadow: 0 0.25em 0 color-mix(in srgb, var(--ink) 55%, black);
-  transition: transform 0.08s, box-shadow 0.08s, background 0.2s;
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s,
+    background 0.2s;
 }
-.key:active kbd { transform: translateY(0.2em); box-shadow: none; }
-.key.small { justify-self: start; font-size: 1.3vw; color: var(--soft); }
-.key.small kbd { background: color-mix(in srgb, var(--ink) 70%, var(--bg)); }
-body:not(.has-text) .key.small { visibility: hidden; }
+.key:active kbd {
+  transform: translateY(0.2em);
+  box-shadow: none;
+}
+.key.small {
+  justify-self: start;
+  font-size: 1.3vw;
+  color: var(--soft);
+}
+.key.small kbd {
+  background: color-mix(in srgb, var(--ink) 70%, var(--bg));
+}
+body:not(.has-text) .key.small {
+  visibility: hidden;
+}
 
-.talk { justify-self: center; }
+.talk {
+  justify-self: center;
+}
 kbd.space {
   display: flex;
   align-items: center;
@@ -180,25 +303,94 @@ kbd.space {
   background: var(--accent);
   box-shadow: 0 0.7vw 0 color-mix(in srgb, var(--accent) 55%, black);
 }
-.mic { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.mic rect { fill: currentColor; }
-.talk-live { display: none; }
-body.holding .talk-label { display: none; }
-body.holding .talk-live { display: inline; }
-body.holding kbd.space { transform: translateY(0.6vw); box-shadow: 0 0.1vw 0 color-mix(in srgb, var(--accent) 55%, black), 0 0 0 1vw color-mix(in srgb, var(--accent) 18%, transparent); }
-body.holding[data-mic="listening"] kbd.space { animation: breathe 1.4s ease-in-out infinite; }
-@keyframes breathe { 50% { box-shadow: 0 0.1vw 0 color-mix(in srgb, var(--accent) 55%, black), 0 0 0 1.8vw color-mix(in srgb, var(--accent) 8%, transparent); } }
+.mic {
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.mic rect {
+  fill: currentColor;
+}
+.talk-live {
+  display: none;
+}
+body.holding .talk-label {
+  display: none;
+}
+body.holding .talk-live {
+  display: inline;
+}
+body.holding kbd.space {
+  transform: translateY(0.6vw);
+  box-shadow:
+    0 0.1vw 0 color-mix(in srgb, var(--accent) 55%, black),
+    0 0 0 1vw color-mix(in srgb, var(--accent) 18%, transparent);
+}
+body.holding[data-mic="listening"] kbd.space {
+  animation: breathe 1.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    box-shadow:
+      0 0.1vw 0 color-mix(in srgb, var(--accent) 55%, black),
+      0 0 0 1.8vw color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+}
 /* The one unprompted motion: an idle stand nudges the key, so a passer-by sees what to press. */
-body[data-screen="ask"]:not(.has-text):not(.holding) kbd.space { animation: beckon 3.2s ease-in-out 1.5s infinite; }
-@keyframes beckon { 0%, 80%, 100% { transform: none; } 86% { transform: translateY(0.5vw); box-shadow: 0 0.2vw 0 color-mix(in srgb, var(--accent) 55%, black); } }
-
-.send { justify-self: end; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
-body.has-text:not(.holding) .send { opacity: 1; pointer-events: auto; }
-.send kbd { background: var(--accent); padding: 0.5em 1.1em; }
-
-@media (prefers-reduced-motion: reduce) {
-  kbd.space, .words::after { animation: none !important; }
+body[data-screen="ask"]:not(.has-text):not(.holding) kbd.space {
+  animation: beckon 3.2s ease-in-out 1.5s infinite;
+}
+@keyframes beckon {
+  0%,
+  80%,
+  100% {
+    transform: none;
+  }
+  86% {
+    transform: translateY(0.5vw);
+    box-shadow: 0 0.2vw 0 color-mix(in srgb, var(--accent) 55%, black);
+  }
 }
 
-select { font: inherit; font-size: 0.9em; padding: 0.2em 0.4em; border-radius: 0.4em; }
-button#setup-btn { align-self: flex-start; font: inherit; font-size: 1.6vw; padding: 0.8em 1.4em; border-radius: 0.6em; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; }
+.send {
+  justify-self: end;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+body.has-text:not(.holding) .send {
+  opacity: 1;
+  pointer-events: auto;
+}
+.send kbd {
+  background: var(--accent);
+  padding: 0.5em 1.1em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  kbd.space,
+  .words::after {
+    animation: none !important;
+  }
+}
+
+select {
+  font: inherit;
+  font-size: 0.9em;
+  padding: 0.2em 0.4em;
+  border-radius: 0.4em;
+}
+button#setup-btn {
+  align-self: flex-start;
+  font: inherit;
+  font-size: 1.6vw;
+  padding: 0.8em 1.4em;
+  border-radius: 0.6em;
+  border: 0;
+  background: var(--ink);
+  color: var(--bg);
+  cursor: pointer;
+}

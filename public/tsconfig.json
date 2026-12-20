@@ -1,13 +1,9 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": [
-      "ESNext",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "allowJs": true,
     "checkJs": true,
     // strict stays off on purpose: public/*.js is plain browser JavaScript with no JSDoc
@@ -20,10 +16,11 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": [],
-    "moduleDetection": "force"
+    "moduleDetection": "force",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "forceConsistentCasingInFileNames": true
   },
-  "include": [
-    "*.js",
-    "*.d.ts"
-  ]
+  "include": ["*.js", "*.d.ts"]
 }

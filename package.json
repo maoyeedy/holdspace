@@ -2,14 +2,19 @@
   "name": "holdspace",
   "version": "0.1.0",
   "license": "MIT",
+  "packageManager": "bun@1.5.0",
   "bin": {
     "holdspace": "src/server.js"
   },
-  "repository": { "type": "git", "url": "git+https://github.com/maoyeedy/holdspace.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maoyeedy/holdspace.git"
+  },
   "files": [
     "src/server.js",
     "src/lib.js",
     "public",
+    "!public/*.tsbuildinfo",
     "!public/tsconfig.json",
     "!public/web-speech.d.ts",
     "booth.example.toml"
@@ -17,19 +22,25 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "test": "bun test",
-    "check": "bun check --no-script -i && bun check --no-script -i -p public",
+    "typecheck": "bun check --no-script -i && bun check --no-script -i -p public && bun check --no-script -i -p scripts && bun check --no-script -i -p tests",
+    "lint": "bun lint --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    "test": "bun test src",
+    "check": "bun scripts/check.ts",
     "e2e": "bun scripts/e2e.ts",
-    "speech-check": "bun scripts/speech-check.ts"
+    "speech-check": "bun scripts/speech-check.ts",
+    "ptt-check": "bun scripts/ptt-check.ts",
+    "shots": "bun scripts/shots.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/bun": "1.5.0",
-    "@types/node": "26.6.12",
-    "puppeteer-core": "26.1.0"
+    "@types/node": "26.6.12"
   },
   "description": "Walk-up voice feedback stand for playtests and demo days (Google Chrome on-device speech)",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.12",
+    "bun": "1.5.0"
   },
   "dependencies": {
     "smol-toml": "^1.9.1"

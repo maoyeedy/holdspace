@@ -40,3 +40,19 @@ Sources for each point: `docs/design.md`.
 ## Color picker removed from setup (2026-12-12)
 
 Each new card takes the next color of a fixed palette, which already reads well. A picker needed its own styling, presets and save rules for little gain, so the setup page has none. `color` in `booth.toml` still works for anyone who wants a specific color.
+
+## 2026-12-20: Bun development gate
+
+The dev scripts are strict TypeScript under `scripts/tsconfig.json`; `src` and `public` remain checked JavaScript for the published Node bin and no-build browser contract. `bun run check` (also `just check`) installs locked dev dependencies when `node_modules` is absent, then typechecks all three projects, lints with zero warnings, checks formatting and runs tests. CI runs it on every push and pull request; `.githooks` provides optional local staged and pre-push checks.
+
+`public/tsconfig.json` keeps `strict: false` deliberately: strict browser annotation requires null-guard and API-shape decisions, not a compiler swap. Bun lint covers JavaScript and TypeScript only; other text formats get format checks. `scripts/clips.ps1` stays PowerShell for Windows SAPI. Strict checking also exposed an undefined `which` in the e2e click screenshot path; it now uses the existing `mode` value, preserving the intended `holding-click.png` name.
+
+## 2026-12-20: Playwright browser gate
+
+The deterministic browser modes moved from a monolithic Puppeteer script to Playwright Test, while the real-model and screenshot tools use the Playwright library through the same installed stable Chrome channel. Playwright Test supplies isolated fixtures, web-first assertions and failure traces; each spec starts a fresh temp event on a dynamic port instead of sharing fixed ports and sleeping for startup. Browser exceptions now fail the suite, and `just check` runs both the Bun unit tests and the browser specs. CI uses the GitHub runner's installed Google Chrome rather than downloading another browser.
+
+The first self-test spec reproduced `cfg.games.flatMap` throwing before the sample and voice handlers were installed. It now reads `cfg.cards`; the real `speech-check` subsequently recognized the sample with 100% of words. This is why browser exceptions are failures rather than log lines.
+
+The sent-screen spec caught another visible gap: SPACE started the next recognition session without calling `pressed(true)`, so the on-screen key did not show the hold until a repeat keydown. The sent-screen branch now sets the same signifier as the ordinary ask-screen branch, with the failing spec reproduced before the one-line fix.
+
+The setup specs reproduced a data-safety bug with two identical new cards: the server assigned distinct ids, but the client matched id-less cards by name and question and gave both local editors the first id, so the next save was rejected. The client now keeps the filtered complete-card array and reads returned ids by its order, which the server preserves; the regression spec checks both editors' links and the second saved config.

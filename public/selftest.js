@@ -1,7 +1,10 @@
+// Stays JavaScript: Chrome loads the self-test page directly from disk, with no build step.
 // Self-test page logic (selftest.html).
 import { MIN_CHROME, chromeVersion, createTalker, installLocal, localStatus } from "./speech.js";
 const $ = (id) => document.getElementById(id);
-const log = (m) => { $("log").textContent = new Date().toLocaleTimeString() + "  " + m + "\n" + $("log").textContent; };
+const log = (m) => {
+  $("log").textContent = new Date().toLocaleTimeString() + "  " + m + "\n" + $("log").textContent;
+};
 const cfg = await (await fetch("/api/config")).json();
 $("ua").textContent = navigator.userAgent;
 const ver = chromeVersion();
@@ -10,24 +13,41 @@ const status = await localStatus(cfg.lang);
 $("model").textContent = cfg.lang + ": " + status;
 if (status === "downloadable" || status === "downloading") {
   $("setup-btn").hidden = false;
-  $("setup-btn").onclick = async () => { log("installing..."); log("install -> " + await installLocal(cfg.lang)); location.reload(); };
+  $("setup-btn").onclick = async () => {
+    log("installing...");
+    log("install -> " + (await installLocal(cfg.lang)));
+    location.reload();
+  };
 }
 let releasedAt = 0;
-const talker = status === "available" && createTalker({
-  lang: cfg.lang,
-  hints: cfg.games.flatMap((g) => g.hints),
-  debug: (m) => log("ev " + m),
-  onText(said, live) { $("said").textContent = said; $("live").textContent = live; },
-  onState(s, d) {
-    $("mic").textContent = s + (d ? " (" + d + ")" : "");
-    log("state " + s + (d ? " " + d : ""));
-    if (s === "idle" && releasedAt) { $("lag").textContent = (performance.now() - releasedAt).toFixed(0) + " ms"; releasedAt = 0; }
-  },
-});
+const talker =
+  status === "available" &&
+  createTalker({
+    lang: cfg.lang,
+    hints: cfg.cards.flatMap((c) => c.hints),
+    debug: (m) => log("ev " + m),
+    onText(said, live) {
+      $("said").textContent = said;
+      $("live").textContent = live;
+    },
+    onState(s, d) {
+      $("mic").textContent = s + (d ? " (" + d + ")" : "");
+      log("state " + s + (d ? " " + d : ""));
+      if (s === "idle" && releasedAt) {
+        $("lag").textContent = (performance.now() - releasedAt).toFixed(0) + " ms";
+        releasedAt = 0;
+      }
+    },
+  });
 // --- a known sentence fed straight into recognition, to separate model problems from mic problems
 const EXPECTED = "I tried to make the seal jump off the poster and swim across the room";
 $("exp").textContent = EXPECTED;
-const words = (s) => s.toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);
+const words = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z' ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
 $("sample-btn").onclick = async () => {
   const SRc = window.SpeechRecognition;
   const ctx = new AudioContext();
@@ -53,7 +73,11 @@ $("sample-btn").onclick = async () => {
   const ended = new Promise((res) => (r.onend = res));
   r.onstart = () => {
     $("heard").textContent = "warming up...";
-    setTimeout(() => { t0 = performance.now(); src.start(); log("sample playing"); }, 1000);
+    setTimeout(() => {
+      t0 = performance.now();
+      src.start();
+      log("sample playing");
+    }, 1000);
   };
   src.onended = () => setTimeout(() => r.stop(), 2000);
   try {
@@ -74,9 +98,15 @@ $("sample-btn").onclick = async () => {
 
 addEventListener("keydown", (e) => {
   if (!talker) return;
-  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) talker.hold(); }
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat) talker.hold();
+  }
   if (e.key === "Escape") talker.clear();
 });
 addEventListener("keyup", (e) => {
-  if (talker && e.code === "Space") { releasedAt = performance.now(); talker.release(); }
+  if (talker && e.code === "Space") {
+    releasedAt = performance.now();
+    talker.release();
+  }
 });

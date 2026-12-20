@@ -1,47 +1,112 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<title>Self-test</title>
-<link rel="stylesheet" href="style.css">
-<style>
-  html, body { height: auto; overflow: auto; }
-  .screen { height: auto; min-height: 100vh; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.6em 2em; font-size: 1.4vw; margin: 0; }
-  dt { color: var(--soft); }
-  dd { margin: 0; font-weight: 700; }
-  h2 { margin: 1.2em 0 0; font-size: 2vw; }
-  .meter { height: 2.2vh; border-radius: 1vh; background: #0001; overflow: hidden; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.05s; }
-  button.t { align-self: flex-start; font: inherit; font-size: 1.2vw; padding: 0.5em 1em; border-radius: 0.5em; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; }
-  .pass { color: #2e7d32; } .fail { color: #b3261e; }
-  pre { font-size: 1vw; color: var(--soft); max-height: 20vh; overflow: auto; margin: 0; }
-</style>
-</head>
-<body>
-<main class="screen">
-  <p class="kicker">holdspace</p>
-  <h1>Self-test</h1>
-  <dl>
-    <dt>browser</dt><dd id="ua"></dd>
-    <dt>browser check</dt><dd id="api"></dd>
-    <dt>on-device model</dt><dd id="model"></dd>
-    <dt>mic</dt><dd id="mic">idle</dd>
-    <dt>release -> text final</dt><dd id="lag">-</dd>
-  </dl>
-  <button id="setup-btn" type="button" hidden>Download the speech model</button>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Self-test</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      html,
+      body {
+        height: auto;
+        overflow: auto;
+      }
+      .screen {
+        height: auto;
+        min-height: 100vh;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.6em 2em;
+        font-size: 1.4vw;
+        margin: 0;
+      }
+      dt {
+        color: var(--soft);
+      }
+      dd {
+        margin: 0;
+        font-weight: 700;
+      }
+      h2 {
+        margin: 1.2em 0 0;
+        font-size: 2vw;
+      }
+      .meter {
+        height: 2.2vh;
+        border-radius: 1vh;
+        background: #0001;
+        overflow: hidden;
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--accent);
+        transition: width 0.05s;
+      }
+      button.t {
+        align-self: flex-start;
+        font: inherit;
+        font-size: 1.2vw;
+        padding: 0.5em 1em;
+        border-radius: 0.5em;
+        border: 0;
+        background: var(--ink);
+        color: var(--bg);
+        cursor: pointer;
+      }
+      .pass {
+        color: #2e7d32;
+      }
+      .fail {
+        color: #b3261e;
+      }
+      pre {
+        font-size: 1vw;
+        color: var(--soft);
+        max-height: 20vh;
+        overflow: auto;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="screen">
+      <p class="kicker">holdspace</p>
+      <h1>Self-test</h1>
+      <dl>
+        <dt>browser</dt>
+        <dd id="ua"></dd>
+        <dt>browser check</dt>
+        <dd id="api"></dd>
+        <dt>on-device model</dt>
+        <dd id="model"></dd>
+        <dt>mic</dt>
+        <dd id="mic">idle</dd>
+        <dt>release -> text final</dt>
+        <dd id="lag">-</dd>
+      </dl>
+      <button id="setup-btn" type="button" hidden>Download the speech model</button>
 
-  <h2>1. Recognition on a recorded sentence (no mic)</h2>
-  <button class="t" id="sample-btn" type="button">Recognise the sample</button>
-  <dl><dt>expected</dt><dd id="exp"></dd><dt>heard</dt><dd id="heard">-</dd><dt>score</dt><dd id="score">-</dd></dl>
+      <h2>1. Recognition on a recorded sentence (no mic)</h2>
+      <button class="t" id="sample-btn" type="button">Recognise the sample</button>
+      <dl>
+        <dt>expected</dt>
+        <dd id="exp"></dd>
+        <dt>heard</dt>
+        <dd id="heard">-</dd>
+        <dt>score</dt>
+        <dd id="score">-</dd>
+      </dl>
 
-  <h2>2. Your voice</h2>
-  <div class="bar"><span id="said"></span> <span id="live"></span></div>
-  <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
-  <pre id="log"></pre>
-  <p class="hint"><a href="/">back to the booth</a></p>
-</main>
-<script type="module" src="selftest.js"></script>
-</body>
+      <h2>2. Your voice</h2>
+      <div class="bar"><span id="said"></span> <span id="live"></span></div>
+      <p class="hint">Hold SPACE and talk. Say a long sentence, pause 10 seconds while holding, keep talking. ESC clears.</p>
+      <pre id="log"></pre>
+      <p class="hint"><a href="/">back to the booth</a></p>
+    </main>
+    <script type="module" src="selftest.js"></script>
+  </body>
 </html>

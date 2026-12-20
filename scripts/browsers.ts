@@ -1,14 +1,14 @@
-// The installed Google Chrome the scripts drive through puppeteer-core. CHROME=/path overrides.
-import type { PuppeteerNode, Browser, Page } from "puppeteer-core";
+// The installed Google Chrome the scripts drive through Playwright. CHROME=/path overrides the channel lookup.
+import { chromium, type Browser, type Page } from "@playwright/test";
 
-const win = process.platform === "win32";
-const chrome = Bun.env.CHROME ?? (win ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : (Bun.which("google-chrome") ?? "google-chrome"));
-
-export function launchBrowser(puppeteer: PuppeteerNode) {
-  return puppeteer.launch({
-    browser: "chrome",
-    executablePath: chrome,
+export function launchBrowser() {
+  const override = Bun.env.CHROME;
+  return chromium.launch({
+    ...(override === undefined ? { channel: "chrome" } : { executablePath: override }),
     headless: true,
+    // Keep the component updater available for the on-device model, and keep Playwright's
+    // --no-sandbox default from silencing recognition on Windows (docs/chrome.md).
+    ignoreDefaultArgs: ["--disable-component-update", "--disable-updater-scheduler", "--no-sandbox"],
     args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream"],
   });
 }
@@ -22,11 +22,13 @@ export async function installModel(browser: Browser, url: string) {
     b.id = "inst";
     b.textContent = "install";
     document.body.prepend(b);
-    b.onclick = () => { (window as any).__inst = (window as any).SpeechRecognition.install({ langs: ["en-US"], processLocally: true }).catch((e: any) => String(e)); };
+    b.onclick = () => {
+      window.__inst = window.SpeechRecognition!.install!({ langs: ["en-US"], processLocally: true }).catch((e) => String(e));
+    };
   });
-  await p.click("#inst");
-  const res = await p.evaluate(() => (window as any).__inst);
-  const status = await p.evaluate(() => (window as any).SpeechRecognition.available({ langs: ["en-US"], processLocally: true }));
+  await p.locator("#inst").click();
+  const res = await p.evaluate(() => window.__inst);
+  const status = await p.evaluate(() => window.SpeechRecognition!.available!({ langs: ["en-US"], processLocally: true }));
   await p.close();
   return { install: res, status };
 }

@@ -12,15 +12,15 @@ default:
 run *booth:
     node src/server.js "$@"
 
-# Unit tests for src/lib.js rules
+# Unit tests discovered from src; browser specs run through e2e
 test:
-    bun test
+    bun test src
 
-# Type-check src/ and public/ (JavaScript, checkJs with JSDoc types)
+# Type-check, lint, format-check, and run unit and browser tests
 check:
-    bun check --no-script -i && bun check --no-script -i -p public
+    bun run check
 
-# Kiosk flow with a fake recognizer in the installed Google Chrome
+# Deterministic kiosk, setup and speech specs in the installed Google Chrome
 e2e:
     bun scripts/e2e.ts
 

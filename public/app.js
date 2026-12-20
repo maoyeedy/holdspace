@@ -1,3 +1,4 @@
+// Stays JavaScript: Chrome loads the kiosk directly from disk, with no build step.
 import { MIN_CHROME, createTalker, installLocal, localStatus } from "./speech.js";
 
 const IDLE_MS = 60_000; // a forgotten draft is saved (marked unsent) and the stand resets
@@ -30,16 +31,17 @@ function setAccent(color) {
   document.documentElement.style.setProperty("--accent", color ?? "#2b3a2c");
 }
 
-
 /** Largest font size, from max down to min (px), at which ok() holds; one size for every card. */
 function fit(set, ok, max, min) {
-  let lo = min, hi = max;
+  let lo = min,
+    hi = max;
   set(hi);
   if (ok()) return;
   while (hi - lo > 0.5) {
     const mid = (lo + hi) / 2;
     set(mid);
-    if (ok()) lo = mid; else hi = mid;
+    if (ok()) lo = mid;
+    else hi = mid;
   }
   set(lo);
 }
@@ -75,7 +77,8 @@ addEventListener("resize", () => {
 function renderCards() {
   const n = cfg.cards.length;
   $("cards").style.setProperty("--cols", String(Math.min(n, 4)));
-  $("cards").style.setProperty("--rows", String(Math.ceil(n / 4)));  $("cards").replaceChildren(
+  $("cards").style.setProperty("--rows", String(Math.ceil(n / 4)));
+  $("cards").replaceChildren(
     ...cfg.cards.map((g, i) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -262,6 +265,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "Space") {
       e.preventDefault();
       ask(card);
+      pressed(true);
       if (!e.repeat) talker.hold();
     } else home();
     return;
@@ -306,7 +310,10 @@ document.addEventListener("visibilitychange", () => {
 // nobody is mid-answer (no words on screen, key not held), so a visitor never loses a draft.
 const loaded = JSON.stringify(cfg);
 setInterval(async () => {
-  const now = await fetch("/api/config").then((r) => r.text(), () => null);
+  const now = await fetch("/api/config").then(
+    (r) => r.text(),
+    () => null,
+  );
   if (now === null || now === loaded) return;
   if (document.body.classList.contains("holding") || talker?.text() || talker?.busy()) return;
   location.reload();

@@ -1,3 +1,4 @@
+// Stays JavaScript: Chrome loads the setup page directly from disk, with no build step.
 // Setup page logic (setup.html): edits this event's booth.toml as you type, and lists the
 // answers as they arrive.
 /** @returns {any} */
@@ -47,7 +48,10 @@ function renderCards() {
     const edited = () => {
       g.name = q(".name").value;
       g.question = q(".q").value;
-      g.hints = q(".hints").value.split(",").map((h) => h.trim()).filter(Boolean);
+      g.hints = q(".hints")
+        .value.split(",")
+        .map((h) => h.trim())
+        .filter(Boolean);
       pending();
       queueSave();
     };
@@ -80,18 +84,19 @@ function queueSave() {
 }
 
 async function save() {
-  const body = { title: $("title").value, cards: cards.filter(complete) };
+  const completeCards = cards.filter(complete);
+  const body = { title: $("title").value, cards: completeCards };
   if (!body.cards.length) return status("Not saved: the booth needs a card with a name and a question", true);
   const res = await fetch("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   if (!res) return status("Not saved: holdspace is not running", true);
   const out = await res.json();
   if (!res.ok) return status(`Not saved: ${out.error}`, true);
   state = out;
-  // A new card keeps the id the server gave it, so the next save does not make another.
+  // The server preserves complete-card order, so identical names still get their own ids.
   let gotId = false;
-  for (const g of cards) {
-    if (g.id || !complete(g)) continue;
-    g.id = state.cfg.cards.find((s) => s.name === g.name && s.question === g.question)?.id ?? "";
+  for (const [i, g] of completeCards.entries()) {
+    if (g.id) continue;
+    g.id = state.cfg.cards[i]?.id ?? "";
     gotId ||= Boolean(g.id);
   }
   if (gotId) for (const [i, el] of [...$("cards").querySelectorAll(".s-card")].entries()) updateSolo(el, cards[i]);
@@ -142,7 +147,10 @@ function renderAnswers(all, added = []) {
 
 async function pollAnswers() {
   if (document.hidden) return;
-  const now = await fetch("/api/entries").then((r) => r.json(), () => null);
+  const now = await fetch("/api/entries").then(
+    (r) => r.json(),
+    () => null,
+  );
   if (!now) return status("holdspace is not running", true);
   if ($("status").classList.contains("bad") && $("status").textContent === "holdspace is not running") status("Saves as you type");
   if (now.length === entries.length) return;
