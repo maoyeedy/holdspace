@@ -62,7 +62,9 @@ test("[send-hold] a hold during an in-flight send waits for a fresh key press", 
   });
   await installFakeSpeech(page, { scripted: false });
   await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   await page.keyboard.down("Space");
   await page.evaluate(() => window.__pwRec!.speak("first answer"));
   await page.keyboard.up("Space");
@@ -107,7 +109,9 @@ test("[send-hold-repeat] SPACE held across a send cannot repeat into the next sc
   });
   await installFakeSpeech(page, { scripted: false });
   await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   await page.keyboard.down("Space");
   await page.evaluate(() => window.__pwRec!.speak("first answer"));
   await page.keyboard.up("Space");
@@ -143,7 +147,9 @@ test("[idle-hold] an old idle reset cannot clear a hold made during its save", a
   });
   await installFakeSpeech(page, { scripted: false });
   await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   await page.keyboard.down("Space");
   await page.evaluate(() => window.__pwRec!.speak("forgotten answer"));
   await page.keyboard.up("Space");
