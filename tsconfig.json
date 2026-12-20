@@ -8,10 +8,7 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": [
-      "node",
-      "bun"
-    ],
+    "types": ["node", "bun"],
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
@@ -19,7 +16,5 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": [
-    "src"
-  ]
+  "include": ["src"]
 }

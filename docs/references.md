@@ -38,4 +38,5 @@ Sources behind the speech code; UX sources are in `docs/design.md`, Chrome versi
 ### Tooling
 
 - Node server (`node:http`): https://nodejs.org/api/http.html -- TOML: https://github.com/squirrelchat/smol-toml -- `bun test` (dev only): https://bun.sh/docs/cli/test
+- Bun development gates: check https://bun.com/docs/runtime/check -- lint https://bun.com/docs/lint -- format https://bun.com/docs/format -- frozen installs https://bun.com/docs/pm/cli/install
 - Minimum Chrome 142: on-device `available()`/`install()`/`processLocally` (MDN BCD says 139, disputed in https://github.com/mdn/browser-compat-data/pull/27901) and `phrases` (https://developer.chrome.com/release-notes/142).

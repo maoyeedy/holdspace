@@ -14,7 +14,7 @@ const server = Bun.spawn(["node", join(import.meta.dir, "../src/server.js"), awa
 });
 await Bun.sleep(800);
 const browser = await launchBrowser(puppeteer);
-let ok = false;
+let ok: boolean;
 try {
   console.log("model:", await installModel(browser, `http://localhost:${PORT}/selftest.html`));
   const p = await browser.newPage();

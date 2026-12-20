@@ -22,11 +22,13 @@ export async function installModel(browser: Browser, url: string) {
     b.id = "inst";
     b.textContent = "install";
     document.body.prepend(b);
-    b.onclick = () => { (window as any).__inst = (window as any).SpeechRecognition.install({ langs: ["en-US"], processLocally: true }).catch((e: any) => String(e)); };
+    b.onclick = () => {
+      window.__inst = window.SpeechRecognition!.install!({ langs: ["en-US"], processLocally: true }).catch((e) => String(e));
+    };
   });
   await p.click("#inst");
-  const res = await p.evaluate(() => (window as any).__inst);
-  const status = await p.evaluate(() => (window as any).SpeechRecognition.available({ langs: ["en-US"], processLocally: true }));
+  const res = await p.evaluate(() => window.__inst);
+  const status = await p.evaluate(() => window.SpeechRecognition!.available!({ langs: ["en-US"], processLocally: true }));
   await p.close();
   return { install: res, status };
 }

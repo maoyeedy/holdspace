@@ -1,3 +1,4 @@
+// Stays JavaScript: Chrome loads this file directly from disk, with no build step.
 // Push-to-talk on Google Chrome's on-device Web Speech recognizer.
 // hold() opens a session, release() calls stop(); onend commits the session's words.
 // onText(committed, live) fires on every change.
@@ -31,7 +32,11 @@ export function installLocal(lang) {
   return SR.install({ langs: [lang], processLocally: true });
 }
 
-const join = (...parts) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(" ");
+const join = (...parts) =>
+  parts
+    .map((p) => (p ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
 
 /** @param {{ lang: string, hints?: string[], onText: Function, onState: Function, debug?: Function | null, track?: MediaStreamTrack | null }} args */
 export function createTalker({ lang, hints = [], onText, onState, debug = null, track = null }) {
@@ -55,11 +60,12 @@ export function createTalker({ lang, hints = [], onText, onState, debug = null, 
     if (hints.length && typeof SpeechRecognitionPhrase === "function") {
       try {
         r.phrases = hints.map((h) => new SpeechRecognitionPhrase(h, 3.0));
-      } catch {}
+      } catch {
+        // A rejected hint must not prevent recognition; Chrome still recognizes without it.
+      }
     }
     if (debug) {
-      for (const ev of ["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "nomatch", "end"])
-        r.addEventListener(ev, () => debug(ev));
+      for (const ev of ["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "nomatch", "end"]) r.addEventListener(ev, () => debug(ev));
       r.addEventListener("error", (e) => debug("error " + e.error));
       r.addEventListener("result", (e) => debug(`result ${e.resultIndex}/${e.results.length} "${e.results[e.resultIndex]?.[0]?.transcript}"`));
     }
@@ -77,7 +83,8 @@ export function createTalker({ lang, hints = [], onText, onState, debug = null, 
       committed = join(committed, heard);
       heard = "";
       emit();
-      if (holding) start(); // Chrome ends a session on silence by itself
+      if (holding)
+        start(); // Chrome ends a session on silence by itself
       else {
         onState("idle");
         settle();

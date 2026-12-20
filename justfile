@@ -12,13 +12,13 @@ default:
 run *booth:
     node src/server.js "$@"
 
-# Unit tests for src/lib.js rules
+# Unit tests discovered from the repo root
 test:
-    bun test
+    bun test .
 
-# Type-check src/ and public/ (JavaScript, checkJs with JSDoc types)
+# Type-check, lint, format-check and test every project
 check:
-    bun check --no-script -i && bun check --no-script -i -p public
+    bun run check
 
 # Kiosk flow with a fake recognizer in the installed Google Chrome
 e2e:

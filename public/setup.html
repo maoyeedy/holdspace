@@ -1,71 +1,72 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Setup -- holdspace</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="setup.css">
-</head>
-<body class="setup">
-<header class="top">
-  <p class="kicker" id="event">holdspace</p>
-  <p class="status" id="status" role="status">Saves as you type</p>
-  <a id="booth" class="primary" href="/" target="holdspace-booth">Open all</a>
-</header>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Setup -- holdspace</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="setup.css" />
+  </head>
+  <body class="setup">
+    <header class="top">
+      <p class="kicker" id="event">holdspace</p>
+      <p class="status" id="status" role="status">Saves as you type</p>
+      <a id="booth" class="primary" href="/" target="holdspace-booth">Open all</a>
+    </header>
 
-<div class="layout">
-  <main class="sheet">
-    <label class="label" for="title">Display title</label>
-    <input id="title" class="title" autocomplete="off" spellcheck="false" placeholder="Shown above the cards">
+    <div class="layout">
+      <main class="sheet">
+        <label class="label" for="title">Display title</label>
+        <input id="title" class="title" autocomplete="off" spellcheck="false" placeholder="Shown above the cards" />
 
-    <h2 class="label">Cards</h2>
-    <div id="cards" class="s-cards"></div>
+        <h2 class="label">Cards</h2>
+        <div id="cards" class="s-cards"></div>
 
-    <p class="files" id="files"></p>
-  </main>
+        <p class="files" id="files"></p>
+      </main>
 
-  <aside class="answers" aria-labelledby="answers-h">
-    <div class="answers-head">
-      <h2 class="label" id="answers-h">Answers <span id="count"></span></h2>
-      <a id="csv" href="/api/export.csv" download hidden>Download CSV</a>
+      <aside class="answers" aria-labelledby="answers-h">
+        <div class="answers-head">
+          <h2 class="label" id="answers-h">Answers <span id="count"></span></h2>
+          <a id="csv" href="/api/export.csv" download hidden>Download CSV</a>
+        </div>
+        <div id="empty" class="empty" hidden>
+          <p>No answers yet.</p>
+          <ol>
+            <li>Write the cards</li>
+            <li><a href="/" target="holdspace-booth">Open all</a>, press <kbd>F11</kbd></li>
+            <li>Answers show up here</li>
+          </ol>
+        </div>
+        <ol id="answers" class="answer-list" aria-live="polite"></ol>
+      </aside>
     </div>
-    <div id="empty" class="empty" hidden>
-      <p>No answers yet.</p>
-      <ol>
-        <li>Write the cards</li>
-        <li><a href="/" target="holdspace-booth">Open all</a>, press <kbd>F11</kbd></li>
-        <li>Answers show up here</li>
-      </ol>
-    </div>
-    <ol id="answers" class="answer-list" aria-live="polite"></ol>
-  </aside>
-</div>
 
-<template id="card-tpl">
-  <article class="s-card">
-    <div class="s-card-top">
-      <kbd class="num"></kbd>
-      <a class="solo" target="_blank" title="A booth window with only this card" hidden>Open</a>
-      <button type="button" class="remove" title="Remove card" aria-label="Remove card">&times;</button>
-    </div>
-    <input class="name" placeholder="Name, e.g. Music" autocomplete="off" aria-label="Card name">
-    <textarea class="q" rows="3" placeholder="Question, e.g. How did the music feel?" aria-label="Question"></textarea>
-    <label class="mini">Words to listen for
-      <input class="hints" placeholder="e.g. Celeste, coyote time" autocomplete="off">
-    </label>
-    <p class="pending" hidden></p>
-  </article>
-</template>
+    <template id="card-tpl">
+      <article class="s-card">
+        <div class="s-card-top">
+          <kbd class="num"></kbd>
+          <a class="solo" target="_blank" title="A booth window with only this card" hidden>Open</a>
+          <button type="button" class="remove" title="Remove card" aria-label="Remove card">&times;</button>
+        </div>
+        <input class="name" placeholder="Name, e.g. Music" autocomplete="off" aria-label="Card name" />
+        <textarea class="q" rows="3" placeholder="Question, e.g. How did the music feel?" aria-label="Question"></textarea>
+        <label class="mini"
+          >Words to listen for
+          <input class="hints" placeholder="e.g. Celeste, coyote time" autocomplete="off" />
+        </label>
+        <p class="pending" hidden></p>
+      </article>
+    </template>
 
-<template id="answer-tpl">
-  <li class="answer">
-    <p class="a-meta"><span class="a-card"></span> <time></time> <span class="a-unsent" title="Left on the booth without ENTER" hidden>not sent</span></p>
-    <p class="a-text"></p>
-  </li>
-</template>
+    <template id="answer-tpl">
+      <li class="answer">
+        <p class="a-meta"><span class="a-card"></span> <time></time> <span class="a-unsent" title="Left on the booth without ENTER" hidden>not sent</span></p>
+        <p class="a-text"></p>
+      </li>
+    </template>
 
-<script type="module" src="setup.js"></script>
-</body>
+    <script type="module" src="setup.js"></script>
+  </body>
 </html>

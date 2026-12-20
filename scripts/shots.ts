@@ -3,7 +3,7 @@
 // words stream in, and sends. Same seed, same text, so a rerun only shows layout changes. The clip is
 // also written as answer.webm, answer.mp4 and answer.gif: Telegram plays the MP4 and converts the GIF.
 // Usage: bun scripts/shots.ts [out dir, default shots/]; needs ffmpeg with libwebp, libvpx and x264.
-import puppeteer from "puppeteer-core";
+import puppeteer, { type Page } from "puppeteer-core";
 import { launchBrowser } from "./browsers";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,10 +14,12 @@ const OUT = resolve(Bun.argv[2] ?? join(import.meta.dir, "../shots"));
 const PORT = "8797";
 const COUNTS = [2, 3, 4, 8];
 const PALETTE = ["#4f7d4b", "#d9534a", "#3d6f9e", "#c07a2c", "#7a5aa6", "#2f7f7a"]; // public/setup.js
-const WORDS = ("lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore " +
+const WORDS = (
+  "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore " +
   "et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo " +
   "consequat duis aute irure in reprehenderit voluptate velit esse cillum fugiat nulla pariatur excepteur sint " +
-  "occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum").split(" ");
+  "occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum"
+).split(" ");
 
 // mulberry32: a fixed seed gives the same lorem on every run
 let seed = 7;
@@ -35,7 +37,7 @@ const sentence = (lo: number, hi: number, end = ".") => cap(words(int(lo, hi))) 
 /** Records the answer flow at 1280x720 into an animated WebP and the same clip as WebM, MP4 and
  *  GIF: frames are screenshots with their real timing, joined by ffmpeg. The fake recognizer shows
  *  words as they are "said". A `base` of `answer` writes answer.webp/.webm/.mp4/.gif. */
-async function record(page: any, base: string) {
+async function record(page: Page, base: string) {
   await page.setViewport({ width: 1280, height: 720 });
   await page.goto(`http://localhost:${PORT}/`);
   await Bun.sleep(600);
@@ -56,7 +58,7 @@ async function record(page: any, base: string) {
   await page.keyboard.down("Space");
   await Bun.sleep(400);
   for (const w of said.split(" ")) {
-    await page.evaluate((w: string) => (window as any).__rec.speak(w), w);
+    await page.evaluate((w: string) => window.__rec!.speak(w), w);
     await Bun.sleep(170);
   }
   await Bun.sleep(300);
@@ -87,7 +89,11 @@ const browser = await launchBrowser(puppeteer);
 for (const n of COUNTS) {
   seed = 7; // each count starts from the same text, so card 1 reads the same in every shot
   const cards = Array.from({ length: n }, (_, i) => ({
-    id: `card-${i + 1}`, name: cap(words(int(1, 3))), question: sentence(6, 12, "?"), color: PALETTE[i % PALETTE.length], hints: [],
+    id: `card-${i + 1}`,
+    name: cap(words(int(1, 3))),
+    question: sentence(6, 12, "?"),
+    color: PALETTE[i % PALETTE.length],
+    hints: [],
   }));
   const tmp = await mkdtemp(join(tmpdir(), "holdspace-shots-"));
   const dir = join(tmp, "spring-jam"); // the setup page shows this folder name
@@ -105,12 +111,32 @@ for (const n of COUNTS) {
   const page = await browser.newPage();
   await page.evaluateOnNewDocument(() => {
     // words arrive as interim results while held; stop() makes them final, like Chrome
-    (window as any).SpeechRecognition = class {
-      static async available() { return "available"; }
-      start() { this.heard = []; (window as any).__rec = this; this.onstart?.(); }
-      speak(w) { this.heard.push(w); this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: false })] }); }
-      stop() { setTimeout(() => { if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: true })] }); this.onend?.(); }, 150); }
-      abort() { setTimeout(() => this.onend?.(), 10); }
+    window.SpeechRecognition = class {
+      declare heard: string[];
+      declare onstart: (() => void) | null;
+      declare onresult: ((e: FakeRecognitionEvent) => void) | null;
+      declare onend: (() => void) | null;
+      static async available(): Promise<FakeRecognitionStatus> {
+        return "available";
+      }
+      start() {
+        this.heard = [];
+        window.__rec = this;
+        this.onstart?.();
+      }
+      speak(w: string) {
+        this.heard.push(w);
+        this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: false })] });
+      }
+      stop() {
+        setTimeout(() => {
+          if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.heard.join(" ") }], { isFinal: true })] });
+          this.onend?.();
+        }, 150);
+      }
+      abort() {
+        setTimeout(() => this.onend?.(), 10);
+      }
     };
   });
   await page.setViewport({ width: 1440, height: 900 });

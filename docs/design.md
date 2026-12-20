@@ -23,6 +23,7 @@ Test before adding anything: is the stand worse without it? Removing beats confi
 - No text box: visitors at the first demo day (2026-12-11) read one as "type here".
 
 Inspirations, walk-up voice booths:
+
 - https://aaslh.org/the-new-york-historical-societys-talk-to-us-phone-booth/
 - https://www.supermassive.uk/projects/interactive-feedback-booth
 - https://www.hoxton.ai/sayso

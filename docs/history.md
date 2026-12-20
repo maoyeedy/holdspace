@@ -40,3 +40,9 @@ Sources for each point: `docs/design.md`.
 ## Color picker removed from setup (2026-12-12)
 
 Each new card takes the next color of a fixed palette, which already reads well. A picker needed its own styling, presets and save rules for little gain, so the setup page has none. `color` in `booth.toml` still works for anyone who wants a specific color.
+
+## 2026-12-20: Bun development gate
+
+The dev scripts are strict TypeScript under `scripts/tsconfig.json`; `src` and `public` remain checked JavaScript for the published Node bin and no-build browser contract. `bun run check` (also `just check`) installs locked dev dependencies when `node_modules` is absent, then typechecks all three projects, lints with zero warnings, checks formatting and runs tests. CI runs it on every push and pull request; `.githooks` provides optional local staged and pre-push checks.
+
+`public/tsconfig.json` keeps `strict: false` deliberately: strict browser annotation requires null-guard and API-shape decisions, not a compiler swap. Bun lint covers JavaScript and TypeScript only; other text formats get format checks. `scripts/clips.ps1` stays PowerShell for Windows SAPI. Strict checking also exposed an undefined `which` in the e2e click screenshot path; it now uses the existing `mode` value, preserving the intended `holding-click.png` name.

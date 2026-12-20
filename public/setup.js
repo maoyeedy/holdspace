@@ -1,3 +1,4 @@
+// Stays JavaScript: Chrome loads the setup page directly from disk, with no build step.
 // Setup page logic (setup.html): edits this event's booth.toml as you type, and lists the
 // answers as they arrive.
 /** @returns {any} */
@@ -47,7 +48,10 @@ function renderCards() {
     const edited = () => {
       g.name = q(".name").value;
       g.question = q(".q").value;
-      g.hints = q(".hints").value.split(",").map((h) => h.trim()).filter(Boolean);
+      g.hints = q(".hints")
+        .value.split(",")
+        .map((h) => h.trim())
+        .filter(Boolean);
       pending();
       queueSave();
     };
@@ -142,7 +146,10 @@ function renderAnswers(all, added = []) {
 
 async function pollAnswers() {
   if (document.hidden) return;
-  const now = await fetch("/api/entries").then((r) => r.json(), () => null);
+  const now = await fetch("/api/entries").then(
+    (r) => r.json(),
+    () => null,
+  );
   if (!now) return status("holdspace is not running", true);
   if ($("status").classList.contains("bad") && $("status").textContent === "holdspace is not running") status("Saves as you type");
   if (now.length === entries.length) return;

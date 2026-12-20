@@ -3,7 +3,7 @@
 # a perspective (Music, Acting, Controls) or a prompt, as below. One card: no picker.
 
 title = "Tell us what you think"
-lang = "en-US"   # Chrome's on-device model on desktop is English only
+lang = "en-US" # Chrome's on-device model on desktop is English only
 
 [[card]]
 id = "worked"

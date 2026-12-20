@@ -6,9 +6,18 @@ const now = new Date("2026-12-11T13:00:00Z");
 
 test("every non-empty answer is stored, even for a card the config no longer has", () => {
   const cases: [unknown, string | object][] = [
-    [{ card: "worked", text: "  the  music " }, { card: "worked", text: "the music", question: "What worked for you?" }],
-    [{ card: "idea", text: "x", unsent: true }, { card: "idea", unsent: true }],
-    [{ card: "removed", text: "hi", question: "Old question?" }, { card: "removed", text: "hi", question: "Old question?" }],
+    [
+      { card: "worked", text: "  the  music " },
+      { card: "worked", text: "the music", question: "What worked for you?" },
+    ],
+    [
+      { card: "idea", text: "x", unsent: true },
+      { card: "idea", unsent: true },
+    ],
+    [
+      { card: "removed", text: "hi", question: "Old question?" },
+      { card: "removed", text: "hi", question: "Old question?" },
+    ],
     [{ card: "idea", text: "   " }, "text is empty"],
     [null, "body must be an object"],
   ];
@@ -37,13 +46,21 @@ test("older configs still read, and keep writing to the entries file they starte
 });
 
 test("CSV quotes every cell so commas, quotes and newlines survive", () => {
-  const csv = toCsv([{ ts: "t", card: "c", question: "q", text: 'say "hi", ok' }, { ts: "t", card: null, game: "g", question: "q", text: "old" }]);
+  const csv = toCsv([
+    { ts: "t", card: "c", question: "q", text: 'say "hi", ok' },
+    { ts: "t", card: null, game: "g", question: "q", text: "old" },
+  ]);
   expect(csv).toBe('ts,card,question,text,unsent\n"t","c","q","say ""hi"", ok",""\n"t","g","q","old",""\n');
 });
 
 test("a start argument with a slash, a leading dot or .toml is a path; anything else an event name", () => {
   const cases: [string, boolean][] = [
-    ["Spring Jam", false], ["demo-day", false], ["./ev", true], ["ev/", true], ["C:\\ev", true], ["day.toml", true],
+    ["Spring Jam", false],
+    ["demo-day", false],
+    ["./ev", true],
+    ["ev/", true],
+    ["C:\\ev", true],
+    ["day.toml", true],
   ];
   for (const [arg, want] of cases) expect(isPath(arg)).toBe(want);
 });

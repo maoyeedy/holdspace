@@ -26,7 +26,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 
 ## Commands
 
-- `just check` (type-check src and public), `just test`, `just e2e`, `just speech-check`, `just ptt-check`; `just --list` for the rest.
+- `just check` (type-check src, public and scripts, then lint, format-check and test), `just test`, `just e2e`, `just speech-check`, `just ptt-check`; `just --list` for the rest. `bun run check` runs the same gate.
 - Change `speech.js` -> `just e2e` and `just ptt-check`, then a voice test on the kiosk: clips through a track do not reproduce every voice bug.
 - Words: an event has cards; a card has a name (a game, a perspective like Music, or a prompt) and one question. Not "game". To ask two things, use two cards; a card holds one question.
 - One to 8 cards (`MAX_CARDS`: digit keys, 4x2 on the kiosk, 2x4 on the setup page); one card skips the picker. Names are never cut short: the kiosk shrinks them until the longest fits (`fitCards`), and `just e2e` checks 8 long names on common screen sizes.
