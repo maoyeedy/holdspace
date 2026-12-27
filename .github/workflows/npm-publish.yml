@@ -1,0 +1,34 @@
+# Runs the full verification gate (bun run check) with Bun, Node and Chrome,
+# then publishes the package to npm with provenance when a GitHub release is created.
+# npm trusts this workflow through OIDC; no token is stored in the repo.
+
+name: Node.js Package
+
+on:
+  release:
+    types: [created]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Trusted publishing needs npm 11.5.1 or later, which Node 24 ships
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: google-chrome --version
+      - run: ffmpeg -version
+      - run: bun run check
+      # No token: npm trusts this workflow through OIDC and adds provenance itself
+      - run: npm publish --access public

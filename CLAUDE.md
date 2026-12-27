@@ -28,6 +28,7 @@ Walk-up feedback stand for demo days, playtests, screenings and shows: pick a ca
 ## Commands
 
 - `just check` (type-check src, public, scripts and tests, then lint, format-check, unit tests and browser specs), `just test` (Bun unit tests in `src` and `scripts`), `just e2e` (Playwright browser specs), `just speech-check`, `just ptt-check`; `just --list` for the rest. `bun run check` runs the same gate.
+- Release: raise `version` in `package.json`, merge, then `just release` (pushes main, creates the GitHub release `v<version>`; `.github/workflows/npm-publish.yml` publishes through npm trusted publishing, so no token exists). 0.1.1 is taken on npm: the next release after 0.1.0 is 0.2.0. Naming, publishing and releasing npm packages: `~/.claude/docs/npm.md`.
 - CI and `.githooks/pre-push` run the full gate; both local hooks fail open only when Bun is unavailable.
 - Change `speech.js` -> `just e2e` and `just ptt-check`, then a voice test on the kiosk: clips through a track do not reproduce every voice bug.
 - Words: an event has cards; a card has a name (a game, a perspective like Music, or a prompt) and one question. Not "game". To ask two things, use two cards; a card holds one question.

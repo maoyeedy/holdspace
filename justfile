@@ -20,6 +20,10 @@ test:
 check:
     bun run check
 
+# push main and publish package.json's version to npm through a GitHub release
+release:
+    bun scripts/release.ts
+
 # Deterministic kiosk, setup and speech specs in the installed Google Chrome
 e2e:
     bun scripts/e2e.ts
