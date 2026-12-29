@@ -268,7 +268,9 @@ test("[esc-held] ESC while SPACE is held with no words releases the session and 
 test("[esc-held-words] ESC clears a held draft and SPACE repeat cannot restore the old hold", async ({ page, booth }) => {
   await installFakeSpeech(page, { mode: "growing", scripted: false });
   await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   await page.keyboard.down("Space");
   await page.evaluate(() => window.__pwRec!.speak("draft words"));
   await expect(page.locator("#live")).toHaveText("draft");
@@ -291,7 +293,9 @@ test("[esc-held-words] ESC clears a held draft and SPACE repeat cannot restore t
 test("[esc-pointer] ESC during a pointer hold does not block the next SPACE", async ({ page, booth }) => {
   await installFakeSpeech(page, { mode: "growing", scripted: false });
   await page.goto(booth.url);
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   const box = await page.locator("#k-talk").boundingBox();
   if (!box) throw new Error("#k-talk has no box");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -557,6 +561,7 @@ test("[config-offline] a failed config poll keeps the draft and a later idle pol
   await page.goto(booth.url);
   await expect(page.locator("body")).toHaveAttribute("data-screen", "pick");
   await page.keyboard.press("1");
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "ask");
   await page.keyboard.down("Space");
   await page.clock.runFor(200);
   await page.keyboard.up("Space");
