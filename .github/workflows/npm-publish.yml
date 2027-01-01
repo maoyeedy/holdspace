@@ -1,5 +1,4 @@
-# Runs the full verification gate (bun run check) with Bun, Node and Chrome,
-# then publishes the package to npm with provenance when a GitHub release is created.
+# Runs check.yml, then publishes the package to npm with provenance when a GitHub release is created.
 # npm trusts this workflow through OIDC; no token is stored in the repo.
 
 name: Node.js Package
@@ -7,13 +6,25 @@ name: Node.js Package
 on:
   release:
     types: [created]
+  pull_request:
+    paths:
+      - ".github/workflows/npm-publish.yml"
+      - ".github/workflows/check.yml"
+      - "package.json"
+  workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
 
 jobs:
+  ci:
+    uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+
   publish-npm:
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,13 +33,23 @@ jobs:
           # Trusted publishing needs npm 11.5.1 or later, which current LTS ships
           node-version: lts/*
           registry-url: https://registry.npmjs.org/
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
-      - run: bun install --frozen-lockfile
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: google-chrome --version
-      - run: ffmpeg -version
-      - run: bun run check
-      # No token: npm trusts this workflow through OIDC and adds provenance itself
-      - run: npm publish --access public
+      # No token: npm trusts this workflow through OIDC and adds provenance itself.
+      # Only a GitHub release uploads. Every other trigger is a dry run, which
+      # cannot test the OIDC sign-in.
+      - name: Publish
+        env:
+          PUBLISH: ${{ github.event_name == 'release' }}
+        run: |
+          set -euo pipefail
+          # The unreachable registry lets the dry run pass for a version that is
+          # already on npm, and nothing can be uploaded to it.
+          npm publish --dry-run --access public --registry=http://127.0.0.1:9/ --fetch-retries=0 2>&1 | tee "$RUNNER_TEMP/dry-run.txt"
+          if grep -q 'was invalid and removed' "$RUNNER_TEMP/dry-run.txt"; then
+            echo "error: npm removed a bin entry" >&2
+            exit 1
+          fi
+          if [ "$PUBLISH" != "true" ]; then
+            echo "ok: dry run, nothing published"
+            exit 0
+          fi
+          npm publish --access public
